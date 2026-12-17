@@ -2,10 +2,10 @@ import { Hono } from "hono";
 import {
   createDeductionSession,
   deleteDeductionSession,
+  findDeletedAncestor,
   findOutlineNode,
   getDeductionDraft,
   getDeductionSession,
-  getOutlinePathIds,
   listDeductionRounds,
   listDeductionSessions,
   readOutlineFile,
@@ -98,10 +98,9 @@ function assertAnchorValid(project: ProjectContext, anchor: DeductionAnchor): vo
   if (node === undefined || node.deleted === true || node.type !== "chapter") {
     throw new HttpError(400, "OUTLINE_NODE_NOT_FOUND", `边界起点不存在或不是可见章: ${anchor.chapter_id}`);
   }
-  for (const ancestorId of getOutlinePathIds(tree, anchor.chapter_id).slice(1, -1)) {
-    if (findOutlineNode(tree, ancestorId)?.deleted === true) {
-      throw new HttpError(400, "OUTLINE_NODE_NOT_FOUND", `边界起点的祖先已软删: ${ancestorId}`);
-    }
+  const deletedAncestor = findDeletedAncestor(tree, anchor.chapter_id);
+  if (deletedAncestor !== undefined) {
+    throw new HttpError(400, "OUTLINE_NODE_NOT_FOUND", `边界起点的祖先已软删: ${deletedAncestor}`);
   }
 }
 

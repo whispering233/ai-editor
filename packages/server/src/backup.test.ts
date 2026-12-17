@@ -10,7 +10,7 @@ import { HttpError } from "./middleware/error.js";
 import { defaultDeviceName } from "./device-name.js";
 import { initCloudState, writeCloudConfig } from "./cloud/state.js";
 import { closeProject, getCurrentProject, type ProjectContext } from "./project-context.js";
-import { createTestApp, openBareProject, projectCycle, standardOutline, tempDirs, writeTestProject, makeConfig, threeFileSha256 } from "./test-support/index.js";
+import { api, createTestApp, openBareProject, projectCycle, standardOutline, tempDirs, writeTestProject, makeConfig, threeFileSha256 } from "./test-support/index.js";
 import { projectRoutes } from "./routes/project.js";
 import { setProjectRoot } from "./workspace.js";
 import { beginActiveChat } from "./chat-runtime.js";
@@ -62,6 +62,17 @@ function makeTmpDir(): string {
   return mkdtempSync(join(tmpRoot, "bk-"));
 }
 
+function expectHttpErrorOf(fn: () => unknown): HttpError {
+  let err: unknown;
+  try {
+    fn();
+  } catch (e) {
+    err = e;
+  }
+  expect(err).toBeInstanceOf(HttpError);
+  return err as HttpError;
+}
+
 function buildApp(): Hono {
   return createTestApp({ path: "/api/v1/project", routes: projectRoutes });
 }
@@ -96,6 +107,16 @@ async function openProject(dir: string): Promise<{ app: Hono; project: ProjectCo
   if (opened === null) throw new Error(`openProject: 已返回 200 但当前项目为空（${dir}）`);
   openedProjects.push(opened);
   return { app, project: opened };
+}
+
+function copyLatestBackupAsOtherBook(dirA: string, dirB: string): string {
+  const ctxB = openBareProject(dirB);
+  const bkpB = writeBackup(ctxB);
+  closeDatabase(ctxB.db);
+  const backupsDirA = join(dirA, BACKUPS_DIR_NAME);
+  mkdirSync(backupsDirA, { recursive: true });
+  copyFileSync(join(dirB, BACKUPS_DIR_NAME, bkpB.fileName), join(backupsDirA, bkpB.fileName));
+  return bkpB.fileName;
 }
 
 function backupFileNames(dir: string): string[] {
@@ -354,9 +375,9 @@ describe("GET /project/backups 与 POST /project/backup", () => {
   it("GET /backups：时间倒序（最新在前）+ fileName/size/createdAt；.backups/ 不存在 → 空数组", async () => {
     const dir = makeProjectDir(makeConfig("proj-list", "列表"));
     const { app } = await openProject(dir);
-    const emptyRes = await app.request("/api/v1/project/backups", { headers: HOST_HEADERS });
+    const emptyRes = await api(app).get("/api/v1/project/backups");
     expect(emptyRes.status).toBe(200);
-    expect((await emptyRes.json()).data.backups).toEqual([]);
+    expect((emptyRes).data.backups).toEqual([]);
 
     const backupsDir = join(dir, BACKUPS_DIR_NAME);
     mkdirSync(backupsDir, { recursive: true });
@@ -365,9 +386,9 @@ describe("GET /project/backups 与 POST /project/backup", () => {
     writeFileSync(join(backupsDir, "20260813-130000000-自动-设备-人物0-设定0-章0.zip"), "b");
     writeFileSync(join(backupsDir, "notes.txt"), "非法文件不展示");
 
-    const res = await app.request("/api/v1/project/backups", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/project/backups");
     expect(res.status).toBe(200);
-    const backups = (await res.json()).data.backups;
+    const backups = (res).data.backups;
     expect(backups).toHaveLength(3);
     expect(backups[0]).toEqual({
       fileName: "20260813-140000000-自动-设备-人物0-设定0-章0.zip",
@@ -384,10 +405,9 @@ describe("GET /project/backups 与 POST /project/backup", () => {
   it("POST /backup：立即备份返回 { backup: { fileName, size, createdAt, kind, device, stats } }，文件落盘且 createdAt 与文件名解析一致（手动备份落中文类型段）", async () => {
     const dir = makeProjectDir(makeConfig("proj-now", "立即备份"));
     const { app } = await openProject(dir);
-    const res = await app.request("/api/v1/project/backup", { method: "POST", headers: HOST_HEADERS });
+    const res = await api(app).post("/api/v1/project/backup");
     expect(res.status).toBe(200);
-    const body = await res.json();
-    const backup = body.data.backup;
+const backup = res.data.backup;
     expect(backup.fileName).toMatch(/^\d{8}-\d{9}-手动-.+-人物0-设定0-章1\.zip$/);
     expect(backup.kind).toBe("manual");
     expect(backup.device).toBe(defaultDeviceName());
@@ -407,9 +427,9 @@ describe("GET /project/backups 与 POST /project/backup", () => {
     );
     const { app } = await openProject(dir);
 
-    const res = await app.request("/api/v1/project/backup", { method: "POST", headers: HOST_HEADERS });
+    const res = await api(app).post("/api/v1/project/backup");
     expect(res.status).toBe(200);
-    const manual = (await res.json()).data.backup;
+    const manual = (res).data.backup;
     expect(manual).not.toHaveProperty("stats");
     expect(manual.fileName).toMatch(/^\d{8}-\d{9}-手动-.+\.zip$/);
     expect(manual.fileName).not.toMatch(/-人物\d+-设定\d+-章\d+\.zip$/);
@@ -442,8 +462,8 @@ describe("GET /project/backups 与 POST /project/backup", () => {
     expect(backup.name).toBe("交编辑前");
     expect(existsSync(join(dir, BACKUPS_DIR_NAME, backup.fileName))).toBe(true);
 
-    const listRes = await app.request("/api/v1/project/backups", { headers: HOST_HEADERS });
-    const backups = (await listRes.json()).data.backups;
+    const listRes = await api(app).get("/api/v1/project/backups");
+    const backups = (listRes).data.backups;
     expect(backups).toHaveLength(1);
     expect(backups[0]).toMatchObject({ fileName: backup.fileName, kind: "manual", name: "交编辑前" });
   });
@@ -456,15 +476,15 @@ describe("GET /project/backups 与 POST /project/backup", () => {
     createEntity(project.db, { type: "setting", name: "灵气" });
     createEntity(project.db, { type: "location", name: "青云山" });
 
-    const created = await app.request("/api/v1/project/backup", { method: "POST", headers: HOST_HEADERS });
+    const created = await api(app).post("/api/v1/project/backup");
     expect(created.status).toBe(200);
-    const backup = (await created.json()).data.backup;
+    const backup = (created).data.backup;
     expect(backup.device).toBe(defaultDeviceName());
     expect(backup.stats).toEqual({ characters: 2, settings: 1, chapters: 1 });
     expect(backup.fileName).toMatch(/-人物2-设定1-章1\.zip$/);
 
-    const listRes = await app.request("/api/v1/project/backups", { headers: HOST_HEADERS });
-    const listed = (await listRes.json()).data.backups[0];
+    const listRes = await api(app).get("/api/v1/project/backups");
+    const listed = (listRes).data.backups[0];
     expect(listed).toMatchObject({ fileName: backup.fileName, device: backup.device, stats: backup.stats });
   });
 
@@ -493,8 +513,8 @@ describe("GET /project/backups 与 POST /project/backup", () => {
     const { app } = await openProject(dir);
     const rows: HttpErrorCase[] = ["a/b", "a: b", "..", "a".repeat(31)].map((name) => ({ name, method: "POST" as const, path: "/api/v1/project/backup", body: { name }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" }));
     for (const row of rows) await expectHttpError(app, row);
-    const listRes = await app.request("/api/v1/project/backups", { headers: HOST_HEADERS });
-    expect((await listRes.json()).data.backups).toEqual([]);
+    const listRes = await api(app).get("/api/v1/project/backups");
+    expect((listRes).data.backups).toEqual([]);
   });
 
   it("GET /backups：旧命名份不出现在列表（文件留盘不识别）", async () => {
@@ -506,9 +526,9 @@ describe("GET /project/backups 与 POST /project/backup", () => {
     writeFileSync(join(backupsDir, "20260813-130000999-初稿.zip"), "named");
     writeFileSync(join(backupsDir, "20260813-140000000-m-定稿.zip"), "letter");
 
-    const res = await app.request("/api/v1/project/backups", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/project/backups");
     expect(res.status).toBe(200);
-    expect((await res.json()).data.backups).toEqual([]);
+    expect((res).data.backups).toEqual([]);
   });
 
   it("无当前项目时备份端点 → 409 NO_PROJECT_OPEN（与 /config 一致）", async () => {
@@ -622,14 +642,7 @@ describe("renameBackup", () => {
     mkdirSync(backupsDir, { recursive: true });
     writeFileSync(join(backupsDir, "20260813-101500000-手动-设备-来源-人物0-设定0-章0.zip"), "src");
     writeFileSync(join(backupsDir, "20260813-101500000-手动-设备-目标-人物0-设定0-章0.zip"), "target");
-    let err: unknown;
-    try {
-      renameBackup(project, "20260813-101500000-手动-设备-来源-人物0-设定0-章0.zip", "目标");
-    } catch (e) {
-      err = e;
-    }
-    expect(err).toBeInstanceOf(HttpError);
-    const he = err as HttpError;
+    const he = expectHttpErrorOf(() => renameBackup(project, "20260813-101500000-手动-设备-来源-人物0-设定0-章0.zip", "目标"));
     expect(he.status).toBe(409);
     expect(he.code).toBe("BACKUP_TARGET_EXISTS");
     expect(he.message).toContain("目标备份文件名已存在");
@@ -640,14 +653,7 @@ describe("renameBackup", () => {
   it("格式合法但备份不存在 → 404 VALIDATION_ERROR", async () => {
     const dir = makeProjectDir(makeConfig("proj-rn404", "缺失"));
     const { project } = await openProject(dir);
-    let err: unknown;
-    try {
-      renameBackup(project, "20260813-101500000-手动-设备-人物0-设定0-章0.zip", "新名");
-    } catch (e) {
-      err = e;
-    }
-    expect(err).toBeInstanceOf(HttpError);
-    const he = err as HttpError;
+    const he = expectHttpErrorOf(() => renameBackup(project, "20260813-101500000-手动-设备-人物0-设定0-章0.zip", "新名"));
     expect(he.status).toBe(404);
     expect(he.code).toBe("VALIDATION_ERROR");
     expect(he.message).toContain("备份不存在");
@@ -657,14 +663,7 @@ describe("renameBackup", () => {
     const dir = makeProjectDir(makeConfig("proj-rn400", "非法名"));
     const { project } = await openProject(dir);
     for (const bad of ["../20260813-101500.zip", "a/20260813-101500.zip", "20260813-101500.zip/..", "20260813-10150.zip", "notes.txt", ""]) {
-      let err: unknown;
-      try {
-        renameBackup(project, bad, "新名");
-      } catch (e) {
-        err = e;
-      }
-      expect(err).toBeInstanceOf(HttpError);
-      const he = err as HttpError;
+      const he = expectHttpErrorOf(() => renameBackup(project, bad, "新名"));
       expect(he.status).toBe(400);
       expect(he.code).toBe("VALIDATION_ERROR");
       expect(he.message).toContain("文件名格式非法");
@@ -676,14 +675,7 @@ describe("renameBackup", () => {
     const { project } = await openProject(dir);
     const a = writeBackup(project, { kind: "manual", name: "旧名" });
     for (const bad of ["a/b", "a\\b", "a:b", "..", "a".repeat(31), "a\nb"]) {
-      let err: unknown;
-      try {
-        renameBackup(project, a.fileName, bad);
-      } catch (e) {
-        err = e;
-      }
-      expect(err).toBeInstanceOf(HttpError);
-      const he = err as HttpError;
+      const he = expectHttpErrorOf(() => renameBackup(project, a.fileName, bad));
       expect(he.status).toBe(400);
       expect(he.code).toBe("VALIDATION_ERROR");
       expect(he.message).toContain("备份名称非法");
@@ -729,9 +721,9 @@ describe("POST /project/backup/restore", () => {
     expect(existsSync(join(dir, BACKUPS_DIR_NAME, body.data.snapshot.fileName))).toBe(true);
     expect(existsSync(join(dir, BACKUPS_DIR_NAME, bkp.fileName))).toBe(true);
 
-    const cfg = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
+    const cfg = await api(app).get("/api/v1/project/config");
     expect(cfg.status).toBe(200);
-    const again = await app.request("/api/v1/project/backup", { method: "POST", headers: HOST_HEADERS });
+    const again = await api(app).post("/api/v1/project/backup");
     expect(again.status).toBe(200);
   });
 
@@ -817,14 +809,7 @@ describe("POST /project/backup/restore", () => {
 
     const dirB = makeTmpDir();
     initProjectDir(dirB, makeConfig("proj-B", "书B"));
-    const ctxB = openBareProject(dirB);
-    const bkpB = writeBackup(ctxB);
-    closeDatabase(ctxB.db);
-    const backupsDirA = join(dirA, BACKUPS_DIR_NAME);
-    mkdirSync(backupsDirA, { recursive: true });
-    copyFileSync(join(dirB, BACKUPS_DIR_NAME, bkpB.fileName), join(backupsDirA, bkpB.fileName));
-
-    const res = await restoreBackup(buildApp(), bkpB.fileName);
+    const res = await restoreBackup(buildApp(), copyLatestBackupAsOtherBook(dirA, dirB));
     expect(res.status).toBe(200);
     expect(readProjectFile(dirA)?.id).toBe("proj-A");
     expect(readProjectFile(dirA)?.name).toBe(basename(dirA));
@@ -840,14 +825,7 @@ describe("POST /project/backup/restore", () => {
     initProjectDir(dirB, makeConfig("proj-mig-b", "迁移书B"));
     appendLegacySessionMessage(dirB, "sess_b", { id: "m-b1", role: "user", content: "B 的消息 1", created_at: T0 });
     appendLegacySessionMessage(dirB, "sess_b", { id: "m-b2", role: "assistant", content: "B 的消息 2", created_at: T0 });
-    const ctxB = openBareProject(dirB);
-    const bkpB = writeBackup(ctxB);
-    closeDatabase(ctxB.db);
-    const backupsDirA = join(dirA, BACKUPS_DIR_NAME);
-    mkdirSync(backupsDirA, { recursive: true });
-    copyFileSync(join(dirB, BACKUPS_DIR_NAME, bkpB.fileName), join(backupsDirA, bkpB.fileName));
-
-    const res = await restoreBackup(buildApp(), bkpB.fileName);
+    const res = await restoreBackup(buildApp(), copyLatestBackupAsOtherBook(dirA, dirB));
     expect(res.status).toBe(200);
 
     const dbA = openDatabase(join(dirA, DATA_DB_FILE_NAME));
@@ -952,7 +930,7 @@ describe("POST /project/backup/restore", () => {
     expect(body.error.message).toContain("更高版本程序");
     expect(readFileSync(join(dir, OUTLINE_FILE_NAME), "utf8")).toBe(outlineBefore);
     expect(readFileSync(join(dir, PROJECT_FILE_NAME), "utf8")).toBe(configBefore);
-    const cfg = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
+    const cfg = await api(app).get("/api/v1/project/config");
     expect(cfg.status).toBe(200);
   });
 
@@ -1056,7 +1034,7 @@ describe("自动定时器（open 启 / close 停 / 切换重启）", () => {
       vi.advanceTimersByTime(5 * 60_000);
       expect(backupFileNames(dir)).toHaveLength(2);
 
-      const closeRes = await app.request("/api/v1/project/close", { method: "POST", headers: HOST_HEADERS });
+      const closeRes = await api(app).post("/api/v1/project/close");
       expect(closeRes.status).toBe(200);
       vi.advanceTimersByTime(30 * 60_000);
       expect(backupFileNames(dir)).toHaveLength(2);

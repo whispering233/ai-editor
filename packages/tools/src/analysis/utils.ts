@@ -1,5 +1,5 @@
-import { deriveChapterOrderFromTree, findOutlineNode, readOutlineFile, readProjectFile } from "@whispering233/ai-editor-db";
-import type { OutlineFileNode, OutlineFileTree, RelationRecord } from "@whispering233/ai-editor-shared";
+import { deriveChapterOrderFromTree, findOutlineNode, readOutlineFile, readProjectFile, walkOutline } from "@whispering233/ai-editor-db";
+import type { OutlineFileTree, RelationRecord } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 
 export class AbortedError extends Error {
@@ -60,15 +60,10 @@ export function buildChapterIndexFrom(tree: OutlineFileTree, currentPosition: st
   const chapterNumbers = new Map(order.map((c) => [c.chapterId, c.chapterNumber]));
   const deletedNodeIds = new Set<string>();
   const parentOf = new Map<string, string>();
-  const visit = (nodes: readonly OutlineFileNode[], parentId: string): void => {
-    for (const node of nodes) {
-      parentOf.set(node.id, parentId);
-      if (node.deleted === true) deletedNodeIds.add(node.id);
-      const children = (node as { children?: readonly OutlineFileNode[] }).children;
-      if (children !== undefined) visit(children, node.id);
-    }
-  };
-  visit(tree.children, "root");
+  walkOutline(tree, (node, parentId) => {
+    parentOf.set(node.id, parentId);
+    if (node.deleted === true) deletedNodeIds.add(node.id);
+  });
 
   const chapterOf = (nodeId: string): number | null => {
     if (deletedNodeIds.has(nodeId)) return null;

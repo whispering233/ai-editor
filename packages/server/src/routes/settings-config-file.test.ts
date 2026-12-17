@@ -36,6 +36,7 @@ vi.mock("../pi-agent-dir.js", async () => {
 
 const { settingsRoutes } = await import("./settings.js");
 const { createTestApp } = await import("../test-support/app.js");
+const { api } = await import("../test-support/api.js");
 const { HOST_HEADERS } = await import("../test-support/http.js");
 const { tempDirs } = await import("../test-support/temp.js");
 
@@ -44,8 +45,8 @@ let dir: string;
 const app = createTestApp({ path: "/api/v1/settings", routes: settingsRoutes });
 
 async function get(path: string): Promise<{ status: number; body: Record<string, unknown> }> {
-  const res = await app.request(path, { headers: HOST_HEADERS });
-  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  const res = await api(app).get(path);
+  return { status: res.status, body: (res) as Record<string, unknown> };
 }
 
 async function put(path: string, payload: unknown): Promise<{ status: number; body: Record<string, unknown> }> {

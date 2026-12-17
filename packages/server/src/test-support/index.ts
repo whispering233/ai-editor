@@ -3,7 +3,7 @@ export { stubFakeDav, configureCloud } from "./cloud.js";
 export { stubStoreDav, type StoreDav } from "./dav.js";
 export type { FakeDav, FakeDavCall } from "./cloud.js";
 export { createTestBook } from "./book.js";
-export { HOST_HEADERS, JSON_HEADERS, readEnvelope, T0, jsonResponse } from "./http.js";
+export { HOST_HEADERS, JSON_HEADERS, readEnvelope, T0, jsonResponse, TEST_AUTH, hangingFetch } from "./http.js";
 export type { TestEnvelope } from "./http.js";
 export { apiRequest } from "./requests.js";
 export { api } from "./api.js";

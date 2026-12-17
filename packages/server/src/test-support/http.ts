@@ -1,4 +1,15 @@
+import type { AuthResult } from "@earendil-works/pi-ai";
+
 export const HOST_HEADERS = { host: "127.0.0.1" } as const;
+
+export const TEST_AUTH: AuthResult = { auth: { apiKey: "sk-test" }, source: "DEEPSEEK_API_KEY" };
+
+// SAFETY: 测试夹具重新声明 fetch 签名，返回挂起 Promise（与原 fetch.test.ts / web-search.test.ts 同形）
+export const hangingFetch = (async (_url: string, init?: RequestInit) =>
+  new Promise((_resolve, reject) => {
+    if (init?.signal?.aborted === true) reject(new Error("aborted"));
+    else init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+  })) as unknown as typeof fetch;
 
 export const JSON_HEADERS = { ...HOST_HEADERS, "content-type": "application/json" } as const;
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createEntity, softDeleteEntity, updateEntity, upsertDocument, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { getCurrentProject } from "../project-context.js";
-import { createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
-import { hookRoutes } from "./hook.js";
+import { api, createTestApp, createTestBook, projectCycle } from "../test-support/index.js";
+import { hookRoutes } from "./misc.js";
 
 const cycle = projectCycle();
 const app = createTestApp({ path: "/api/v1/hook", routes: hookRoutes });
@@ -46,9 +46,9 @@ describe("GET /api/v1/hook/expected", () => {
     });
     softDeleteEntity(db, dropped.id, "2026-11-01T00:00:00Z");
 
-    const res = await app.request("/api/v1/hook/expected?node_id=ch-2", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/hook/expected?node_id=ch-2");
     expect(res.status).toBe(200);
-    const body = (await res.json()).data;
+    const body = (res).data;
     expect(body).toEqual({
       items: [
         { id: planted.id, name: "断剑来历", status: "planted" },
@@ -61,9 +61,9 @@ describe("GET /api/v1/hook/expected", () => {
   it("空命中 → items []（写作页据此不渲染整块）", async () => {
     cycle.open(createTestBook());
     createEntity(getCurrentProject()!.db, { type: "hook", name: "别章的坑", data: { expected_resolve_node_id: "ch-9" } });
-    const res = await app.request("/api/v1/hook/expected?node_id=ch-1", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/hook/expected?node_id=ch-1");
     expect(res.status).toBe(200);
-    expect((await res.json()).data).toEqual({ items: [] });
+    expect((res).data).toEqual({ items: [] });
   });
 
   it("data 非法 JSON 的坏行不打挂列表（json_valid 守卫 → 200，其余行照常返回）", async () => {
@@ -75,18 +75,18 @@ describe("GET /api/v1/hook/expected", () => {
       data: { status: "planted", expected_resolve_node_id: "ch-2" },
     });
     seedBadJsonHook();
-    const res = await app.request("/api/v1/hook/expected?node_id=ch-2", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/hook/expected?node_id=ch-2");
     expect(res.status).toBe(200);
-    const body = (await res.json()).data;
+    const body = (res).data;
     expect(body.items).toEqual([{ id: hit.id, name: "断剑来历", status: "planted" }]);
   });
 
   it("缺 node_id → 400 VALIDATION_ERROR", async () => {
     cycle.open(createTestBook());
-    const missing = await app.request("/api/v1/hook/expected", { headers: HOST_HEADERS });
+    const missing = await api(app).get("/api/v1/hook/expected");
     expect(missing.status).toBe(400);
-    expect((await missing.json()).error.code).toBe("VALIDATION_ERROR");
-    const empty = await app.request("/api/v1/hook/expected?node_id=", { headers: HOST_HEADERS });
+    expect((missing).error.code).toBe("VALIDATION_ERROR");
+    const empty = await api(app).get("/api/v1/hook/expected?node_id=");
     expect(empty.status).toBe(400);
   });
 
@@ -99,8 +99,8 @@ describe("GET /api/v1/hook/expected", () => {
       data: { status: "planted", expected_resolve_node_id: "ch-2" },
     });
     updateEntity(db, hook.id, { data: { status: "resolved" } });
-    const res = await app.request("/api/v1/hook/expected?node_id=ch-2", { headers: HOST_HEADERS });
-    expect((await res.json()).data).toEqual({ items: [] });
+    const res = await api(app).get("/api/v1/hook/expected?node_id=ch-2");
+    expect((res).data).toEqual({ items: [] });
   });
 });
 describe("GET /api/v1/hook/written-unresolved", () => {
@@ -144,9 +144,9 @@ describe("GET /api/v1/hook/written-unresolved", () => {
     createEntity(db, { type: "hook", name: "已回收", data: { status: "resolved", expected_resolve_node_id: "ch-2" } });
     createEntity(db, { type: "hook", name: "无预计章", data: { status: "planted" } });
 
-    const res = await app.request("/api/v1/hook/written-unresolved", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/hook/written-unresolved");
     expect(res.status).toBe(200);
-    expect((await res.json()).data).toEqual({
+    expect((res).data).toEqual({
       items: [
         {
           id: hit.id,
@@ -163,8 +163,8 @@ describe("GET /api/v1/hook/written-unresolved", () => {
   it("空命中 → items: []", async () => {
     cycle.open(createTestBook());
     seedOutline();
-    const res = await app.request("/api/v1/hook/written-unresolved", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/hook/written-unresolved");
     expect(res.status).toBe(200);
-    expect((await res.json()).data).toEqual({ items: [] });
+    expect((res).data).toEqual({ items: [] });
   });
 });

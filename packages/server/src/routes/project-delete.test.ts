@@ -6,7 +6,7 @@ import { getCurrentProject } from "../project-context.js";
 import { initCloudState, readBookState, writeBookState } from "../cloud/state.js";
 import { readLastProject } from "../last-project.js";
 import { projectRoutes } from "./project.js";
-import { configureCloud, createTestApp, HOST_HEADERS, projectCycle, stubStoreDav, tempDirs, trySymlink } from "../test-support/index.js";
+import { configureCloud, createTestApp, HOST_HEADERS, projectCycle, readEnvelope, stubStoreDav, tempDirs, trySymlink } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { setProjectRoot } from "../workspace.js";
 
@@ -32,10 +32,6 @@ async function errorCode(res: Response): Promise<string> {
   return body.error.code;
 }
 
-async function responseData<T>(res: Response): Promise<T> {
-  return ((await res.json()) as { data: T }).data;
-}
-
 async function createBook(name: string): Promise<string> {
   const dir = join(root, "books", name);
   expect((await request("/api/v1/project/create", { path: dir })).status).toBe(200);
@@ -53,7 +49,7 @@ async function createPractice(name: string): Promise<string> {
 async function listedPaths(): Promise<string[]> {
   const res = await app.request("/api/v1/project/list", { headers: HOST_HEADERS });
   expect(res.status).toBe(200);
-  return (await responseData<{ books: Array<{ path: string }> }>(res)).books.map((b) => b.path);
+  return (await (await readEnvelope(res)).data as { books: Array<{ path: string }> }).books.map((b) => b.path);
 }
 
 async function openBook(dir: string): Promise<Response> {
@@ -89,7 +85,7 @@ describe("POST /project/delete —— 无云状态", () => {
     const res = await request("/api/v1/project/delete", { path: dir });
 
     expect(res.status).toBe(200);
-    expect(await responseData(res)).toEqual({ deleted: true, path: dir });
+    expect(await (await readEnvelope(res)).data).toEqual({ deleted: true, path: dir });
     expect(existsSync(dir)).toBe(false);
     expect(spy).not.toHaveBeenCalled();
   });
@@ -103,7 +99,7 @@ describe("POST /project/delete —— 无云状态", () => {
     const res = await request("/api/v1/project/delete", { path: dir });
 
     expect(res.status).toBe(200);
-    expect(await responseData(res)).toEqual({ deleted: true, path: dir });
+    expect(await (await readEnvelope(res)).data).toEqual({ deleted: true, path: dir });
     expect(existsSync(dir)).toBe(false);
     expect(spy).not.toHaveBeenCalled();
   });
@@ -119,7 +115,7 @@ describe("POST /project/delete —— 云端前置推送", () => {
     const dav = stubStoreDav({ localBookDir: dir });
 
     const res = await request("/api/v1/project/delete", { path: dir });
-    const data = await responseData<{ deleted: true; path: string; pushed: { fileName: string } }>(res);
+    const data = await (await readEnvelope(res)).data as { deleted: true; path: string; pushed: { fileName: string } };
 
     expect(res.status).toBe(200);
     expect(data.deleted).toBe(true);
@@ -170,7 +166,7 @@ describe("POST /project/delete —— 当前书收尾", () => {
     const dav = stubStoreDav({ localBookDir: dir });
 
     const res = await request("/api/v1/project/delete", { path: dir });
-    const data = await responseData<{ pushed?: { fileName: string } }>(res);
+    const data = await (await readEnvelope(res)).data as { pushed?: { fileName: string } };
 
     expect(res.status).toBe(200);
     expect(data.pushed?.fileName).toMatch(/\.zip$/);
@@ -211,7 +207,7 @@ describe("POST /project/delete —— 练习工作区（kind = practice）", () 
     const res = await request("/api/v1/project/delete", { path: practiceDir });
 
     expect(res.status).toBe(200);
-    expect(await responseData(res)).toEqual({ deleted: true, path: practiceDir });
+    expect(await (await readEnvelope(res)).data).toEqual({ deleted: true, path: practiceDir });
     expect(existsSync(practiceDir)).toBe(false);
     expect(await listedPaths()).toEqual([novelDir]);
     expect(existsSync(novelDir)).toBe(true);
@@ -245,7 +241,7 @@ describe("POST /project/delete —— delete_remote（best-effort）", () => {
     dav.files.set(`${dirName}/${EXISTING_BACKUP}`, new Uint8Array([1]));
 
     const res = await request("/api/v1/project/delete", { path: dir, delete_remote: true });
-    const data = await responseData<{ remoteDeleted?: true; remoteError?: unknown }>(res);
+    const data = await (await readEnvelope(res)).data as { remoteDeleted?: true; remoteError?: unknown };
 
     expect(res.status).toBe(200);
     expect(data.remoteDeleted).toBe(true);
@@ -271,7 +267,7 @@ describe("POST /project/delete —— delete_remote（best-effort）", () => {
     dav.failDelete = true;
 
     const res = await request("/api/v1/project/delete", { path: dir, delete_remote: true });
-    const data = await responseData<{ deleted: true; remoteDeleted?: true; remoteError: { code: string } }>(res);
+    const data = await (await readEnvelope(res)).data as { deleted: true; remoteDeleted?: true; remoteError: { code: string } };
 
     expect(res.status).toBe(200);
     expect(data.deleted).toBe(true);
@@ -289,7 +285,7 @@ describe("POST /project/delete —— delete_remote（best-effort）", () => {
     const dav = stubStoreDav({ localBookDir: dir });
 
     const res = await request("/api/v1/project/delete", { path: dir, delete_remote: true });
-    const data = await responseData<{ remoteDeleted?: true; remoteError?: { code: string } }>(res);
+    const data = await (await readEnvelope(res)).data as { remoteDeleted?: true; remoteError?: { code: string } };
 
     expect(res.status).toBe(200);
     expect(data.remoteError).toBeUndefined();
@@ -317,7 +313,7 @@ describe("POST /project/delete —— delete_remote（best-effort）", () => {
     dav.files.set(`${dirNameB}/${EXISTING_BACKUP}`, new Uint8Array([1]));
 
     const res = await request("/api/v1/project/delete", { path: dirB, delete_remote: true });
-    const data = await responseData<{ remoteDeleted?: true }>(res);
+    const data = await (await readEnvelope(res)).data as { remoteDeleted?: true };
 
     expect(res.status).toBe(200);
     expect(data.remoteDeleted).toBe(true);

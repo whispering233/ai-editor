@@ -3,7 +3,7 @@ import type { Hono } from "hono";
 import { SNAPSHOT_BUDGET_MULTIPLIER, SNAPSHOT_RECENT_KEEP } from "@whispering233/ai-editor-shared";
 import { readProjectFile } from "@whispering233/ai-editor-db";
 import { getCurrentProject } from "../project-context.js";
-import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
+import { api, apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { manuscriptRoutes } from "./manuscript.js";
 import { localDateKey } from "../local-date.js";
@@ -84,9 +84,9 @@ describe("GET /manuscript/:chapterNodeId", () => {
     openProject();
     const { ch } = await seedChapter(app);
 
-    const res = await app.request(`/api/v1/manuscript/${ch}`, { headers: HOST_HEADERS });
+    const res = await api(app).get(`/api/v1/manuscript/${ch}`);
     expect(res.status).toBe(200);
-    expect((await res.json()).data).toEqual({ chapterNodeId: ch, content: "", updatedAt: null, charCount: 0 });
+    expect((res).data).toEqual({ chapterNodeId: ch, content: "", updatedAt: null, charCount: 0 });
   });
 
   it("写入后读回：content 与提交串逐字一致、updatedAt 为版本戳、charCount = 投影长度", async () => {
@@ -298,7 +298,7 @@ describe("purge 级联删正文行", () => {
     expect(docRow(ch)).not.toBeUndefined();
 
     await app.request(`/api/v1/outline/${ch}`, { method: "DELETE", headers: HOST_HEADERS });
-    const purge = await app.request(`/api/v1/trash/outline/${ch}`, { method: "DELETE", headers: HOST_HEADERS });
+    const purge = await api(app).delete(`/api/v1/trash/outline/${ch}`);
     expect(purge.status).toBe(200);
     expect(docRow(ch)).toBeUndefined();
   });
@@ -608,9 +608,9 @@ describe("GET /manuscript/:id/text（阅读页纯文本；content_text 单源）
     const { ch } = await seedChapter(app);
     expect((await putBody(app, ch, { content: BLOCKS_JSON })).status).toBe(200);
 
-    const res = await app.request(`/api/v1/manuscript/${ch}/text`, { headers: HOST_HEADERS });
+    const res = await api(app).get(`/api/v1/manuscript/${ch}/text`);
     expect(res.status).toBe(200);
-    expect((await res.json()).data).toEqual({
+    expect((res).data).toEqual({
       chapterNodeId: ch,
       text: PLAIN_MD,
       charCount: PLAIN_MD.length,
@@ -620,9 +620,9 @@ describe("GET /manuscript/:id/text（阅读页纯文本；content_text 单源）
   it("从未写过 → 200 + 空串 + 0（空章不是 404）", async () => {
     openProject();
     const { ch } = await seedChapter(app);
-    const res = await app.request(`/api/v1/manuscript/${ch}/text`, { headers: HOST_HEADERS });
+    const res = await api(app).get(`/api/v1/manuscript/${ch}/text`);
     expect(res.status).toBe(200);
-    expect((await res.json()).data).toEqual({ chapterNodeId: ch, text: "", charCount: 0 });
+    expect((res).data).toEqual({ chapterNodeId: ch, text: "", charCount: 0 });
   });
 
   it("软删章 / 不存在 → 404；场景 → 400（与 GET 章正文同语义）", async () => {

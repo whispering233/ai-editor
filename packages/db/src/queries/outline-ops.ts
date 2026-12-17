@@ -1,8 +1,11 @@
 import { type OutlineFileNode, type OutlineFileTree, type OutlineNodeType, generateOutlineNodeId } from "@whispering233/ai-editor-shared";
 import {
+  findDeletedAncestor,
   findOutlineNode,
   getOutlinePathIds,
   readOutlineFile,
+  walkOutline,
+  walkOutlineDescendants,
   writeOutlineFile,
 } from "../storage/outline.js";
 
@@ -103,24 +106,14 @@ export function updateOutlineNodeInfo(
 }
 
 function findParentOf(tree: OutlineFileTree, nodeId: string): OutlineFileTree | OutlineFileNode | undefined {
-  for (const child of tree.children) {
-    if (child.id === nodeId) return tree;
-    const found = findParentRecursive(child, nodeId);
-    if (found !== undefined) return found;
+  let path: string[];
+  try {
+    path = getOutlinePathIds(tree, nodeId);
+  } catch {
+    return undefined;
   }
-  return undefined;
-}
-
-function findParentRecursive(
-  node: OutlineFileNode,
-  nodeId: string,
-): OutlineFileNode | undefined {
-  for (const child of childrenOf(node) ?? []) {
-    if (child.id === nodeId) return node;
-    const found = findParentRecursive(child, nodeId);
-    if (found !== undefined) return found;
-  }
-  return undefined;
+  const parentId = path[path.length - 2];
+  return parentId === tree.id ? tree : mustNode(tree, parentId);
 }
 
 export function moveOutlineNode(
@@ -170,12 +163,12 @@ export function moveOutlineNode(
 
 function softDeleteSubtree(node: OutlineFileNode, deletedAt: string): number {
   let count = 0;
-  for (const child of childrenOf(node) ?? []) {
-    count += 1 + softDeleteSubtree(child, deletedAt);
+  walkOutlineDescendants(node, (child) => {
+    count += 1;
     child.deleted = true;
     child.deleted_at = deletedAt;
     child.updated_at = deletedAt;
-  }
+  });
   return count;
 }
 
@@ -192,27 +185,24 @@ export function deleteOutlineNode(dir: string, nodeId: string, updatedAt: string
 
 function restoreSubtree(node: OutlineFileNode, updatedAt: string): number {
   let count = 0;
-  for (const child of childrenOf(node) ?? []) {
-    count += 1 + restoreSubtree(child, updatedAt);
+  walkOutlineDescendants(node, (child) => {
+    count += 1;
     delete child.deleted;
     delete child.deleted_at;
     child.updated_at = updatedAt;
-  }
+  });
   return count;
 }
 
 export function restoreOutlineNode(dir: string, nodeId: string, updatedAt: string): { children: number } {
   const tree = readOutlineFile(dir);
   const node = mustNode(tree, nodeId);
-  const path = getOutlinePathIds(tree, nodeId);
-  for (const ancestorId of path.slice(1, -1)) {
-    const ancestor = findOutlineNode(tree, ancestorId);
-    if (ancestor?.deleted === true) {
-      throw new OutlineError(
-        "OUTLINE_ANCESTOR_DELETED",
-        `存在软删祖先 ${ancestorId}，请先还原祖先再还原本节点`,
-      );
-    }
+  const deletedAncestor = findDeletedAncestor(tree, nodeId);
+  if (deletedAncestor !== undefined) {
+    throw new OutlineError(
+      "OUTLINE_ANCESTOR_DELETED",
+      `存在软删祖先 ${deletedAncestor}，请先还原祖先再还原本节点`,
+    );
   }
   const children = restoreSubtree(node, updatedAt);
   delete node.deleted;
@@ -239,7 +229,9 @@ export function purgeOutlineNode(dir: string, nodeId: string): void {
 
 function countSubtreeNodes(node: OutlineFileNode): number {
   let count = 1;
-  for (const child of childrenOf(node) ?? []) count += countSubtreeNodes(child);
+  walkOutlineDescendants(node, () => {
+    count += 1;
+  });
   return count;
 }
 
@@ -276,13 +268,11 @@ export interface DeletedOutlineNodeInfo {
 export function listDeletedNodes(dir: string): DeletedOutlineNodeInfo[] {
   const tree = readOutlineFile(dir);
   const out: DeletedOutlineNodeInfo[] = [];
-  const visit = (node: OutlineFileNode): void => {
+  walkOutline(tree, (node) => {
     if (node.deleted === true && node.deleted_at !== undefined) {
       out.push({ id: node.id, type: node.type, title: node.title, deleted_at: node.deleted_at });
     }
-    for (const child of childrenOf(node) ?? []) visit(child);
-  };
-  for (const child of tree.children) visit(child);
+  });
   return out.sort((a, b) => b.deleted_at.localeCompare(a.deleted_at));
 }
 

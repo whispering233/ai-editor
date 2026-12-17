@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { Db } from "@whispering233/ai-editor-db";
-import { cascadePurge, cascadeRestore, deleteAnnotationsByChapter, deleteDocumentsByOwner, deleteSnapshotsByOwner, findOutlineNode, getEntityPurgeState, getOutlinePathIds, listDeletedEntities, listDeletedNodes, nowIso, purgeEntity, purgeOutlineNode, purgeOutlineNodes, readOutlineFile, restoreEntity, restoreOutlineNode } from "@whispering233/ai-editor-db";
+import { cascadePurge, cascadeRestore, collectNodeSubtreeIds, deleteAnnotationsByChapter, deleteDocumentsByOwner, deleteSnapshotsByOwner, findDeletedAncestor, findOutlineNode, getEntityPurgeState, listDeletedEntities, listDeletedNodes, nowIso, outlineChildren, purgeEntity, purgeOutlineNode, purgeOutlineNodes, readOutlineFile, restoreEntity, restoreOutlineNode } from "@whispering233/ai-editor-db";
 import { isVisibleNode, type OutlineFileNode, type OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { trashClearResSchema, trashListResSchema, trashPurgeResSchema, trashRestoreEntityResSchema, trashRestoreNodeResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { HttpError, okParsed, validationError } from "../middleware/error.js";
@@ -26,12 +26,9 @@ trashRoutes.post("/outline/:nodeId/restore", (c) => {
   const nodeId = c.req.param("nodeId");
   const tree = readOutlineFile(project.root);
   const subtreeIds = collectSubtreeIds(tree, nodeId);
-  const path = getOutlinePathIds(tree, nodeId);
-  for (const ancestorId of path.slice(1, -1)) {
-    const ancestor = findOutlineNode(tree, ancestorId);
-    if (ancestor?.deleted === true) {
-      throw new HttpError(409, "OUTLINE_ANCESTOR_DELETED", `存在软删祖先 ${ancestorId}，请先还原祖先再还原本节点`);
-    }
+  const deletedAncestor = findDeletedAncestor(tree, nodeId);
+  if (deletedAncestor !== undefined) {
+    throw new HttpError(409, "OUTLINE_ANCESTOR_DELETED", `存在软删祖先 ${deletedAncestor}，请先还原祖先再还原本节点`);
   }
   const { relations, deltas } = cascadeRestore(project.db, subtreeIds);
   const restoredChildren = withOutlineErrors(() => restoreOutlineNode(project.root, nodeId, nowIso()).children);
@@ -85,20 +82,14 @@ trashRoutes.delete("/entity/:type/:id", (c) => {
 function collectPurgeTargets(tree: OutlineFileTree): { topLevelIds: string[]; subtreeIds: string[] } {
   const topLevelIds: string[] = [];
   const subtreeIds: string[] = [];
-  const kidsOf = (node: OutlineFileNode): OutlineFileNode[] =>
-    (node as { children?: OutlineFileNode[] }).children ?? [];
-  const collectSubtree = (node: OutlineFileNode): void => {
-    subtreeIds.push(node.id);
-    for (const child of kidsOf(node)) collectSubtree(child);
-  };
   const visit = (nodes: readonly OutlineFileNode[]): void => {
     for (const node of nodes) {
       if (node.deleted === true) {
         topLevelIds.push(node.id);
-        collectSubtree(node);
+        subtreeIds.push(...collectNodeSubtreeIds(node));
         continue;
       }
-      visit(kidsOf(node));
+      visit(outlineChildren(node));
     }
   };
   visit(tree.children);

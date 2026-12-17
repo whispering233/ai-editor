@@ -3,7 +3,7 @@ import type { Hono } from "hono";
 import { createEntity, updateEntity, writeOutlineFile } from "@whispering233/ai-editor-db";
 import type { OutlineFileNode, OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { getCurrentProject } from "../project-context.js";
-import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, outlineTree, projectCycle, standardOutline } from "../test-support/index.js";
+import { api, createTestApp, createTestBook, outlineTree, projectCycle, standardOutline } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { deltaRoutes } from "./delta.js";
 
@@ -43,8 +43,8 @@ async function postDelta(
   app: Hono,
   body: Record<string, unknown>,
 ): Promise<{ status: number; body: { success: boolean; data?: Record<string, unknown>; error?: { code: string; message?: string; fields?: string[] } } }> {
-  const res = await app.request("/api/v1/delta", apiRequest("POST", body));
-  return { status: res.status, body: (await res.json()) as { success: boolean; data?: Record<string, unknown>; error?: { code: string; message?: string; fields?: string[] } } };
+  const res = await api(app).post("/api/v1/delta", body);
+  return { status: res.status, body: (res) as { success: boolean; data?: Record<string, unknown>; error?: { code: string; message?: string; fields?: string[] } } };
 }
 
 describe("POST /api/v1/delta 追加", () => {
@@ -152,9 +152,8 @@ describe("GET /api/v1/delta/node/:nodeId", () => {
       changes: [{ field: "b", op: "set", to: 2 }],
       description: "d2",
     });
-    const res = await app.request("/api/v1/delta/node/ch-1", { headers: HOST_HEADERS });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { success: boolean; data: { nodeId: string; deltas: Array<Record<string, unknown>> } };
+    const body = await api(app).get<{ nodeId: string; deltas: Array<Record<string, unknown>> }>("/api/v1/delta/node/ch-1");
+    expect(body.status).toBe(200);
     expect(body.success).toBe(true);
     expect(body.data.nodeId).toBe("ch-1");
     expect(body.data.deltas).toHaveLength(2);
@@ -164,16 +163,16 @@ describe("GET /api/v1/delta/node/:nodeId", () => {
 
   it("无 Delta 节点 → 200 空数组", async () => {
     const { app } = await seed();
-    const res = await app.request("/api/v1/delta/node/ch-1", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/delta/node/ch-1");
     expect(res.status).toBe(200);
-    expect((await res.json()) as { data: unknown }).toEqual({ success: true, data: { nodeId: "ch-1", deltas: [] } });
+    expect({ success: res.success, data: res.data }).toEqual({ success: true, data: { nodeId: "ch-1", deltas: [] } });
   });
 
   it("节点不存在 → 200 空数组（非 404——未定义该端点 404）", async () => {
     const { app } = await seed();
-    const res = await app.request("/api/v1/delta/node/sc-999", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/delta/node/sc-999");
     expect(res.status).toBe(200);
-    expect((await res.json()) as { data: unknown }).toEqual({ success: true, data: { nodeId: "sc-999", deltas: [] } });
+    expect({ success: res.success, data: res.data }).toEqual({ success: true, data: { nodeId: "sc-999", deltas: [] } });
   });
 });
 
@@ -189,15 +188,8 @@ describe("POST /api/v1/delta/compute 状态计算", () => {
       changes: [{ field: "combat_power", op: "update", from: 100, to: 200 }],
       description: "过时变更",
     });
-    const res = await app.request("/api/v1/delta/compute", apiRequest("POST", { target_type: "character", target_id: charId, at_node_id: "sc-1" }));
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as {
-      data: {
-        state: Record<string, unknown>;
-        appliedDeltas: Array<{ skipped?: Array<Record<string, unknown>> }>;
-        conflicts: Array<Record<string, unknown>>;
-      };
-    };
+    const body = await api(app).post<{ state: Record<string, unknown>; appliedDeltas: Array<{ skipped?: Array<Record<string, unknown>> }>; conflicts: Array<Record<string, unknown>>; }>("/api/v1/delta/compute", { target_type: "character", target_id: charId, at_node_id: "sc-1" });
+    expect(body.status).toBe(200);
     expect(body.data.state).toEqual({ combat_power: 250, tags: ["剑"] });
     expect(body.data.conflicts).toHaveLength(1);
     expect(body.data.conflicts[0]).toMatchObject({

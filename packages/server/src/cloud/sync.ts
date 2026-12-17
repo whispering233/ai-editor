@@ -12,7 +12,7 @@ import {
 } from "@whispering233/ai-editor-shared";
 import { HttpError, validationError } from "../middleware/error.js";
 import type { ProjectContext } from "../project-context.js";
-import { BACKUPS_DIR_NAME, collectParsedBackups, hasFileChangesSince, hasUnbackedChanges, restoreBackup, writeRawBackupFile } from "../backup.js";
+import { BACKUPS_DIR_NAME, hasFileChangesSince, hasUnbackedChanges, latestBackupFile, restoreBackup, writeRawBackupFile } from "../backup.js";
 import { readBookState, readWebdavConfig, requireWebdav, writeBookState } from "./state.js";
 import { createWebdavClient, type DavEntry, type WebdavClient } from "./webdav.js";
 
@@ -28,12 +28,7 @@ export interface PushOptions {
 }
 
 function latestLocalBackupName(backupsDir: string): string | null {
-  let latest: { name: string; time: number } | null = null;
-  for (const { fileName, parsed } of collectParsedBackups(backupsDir)) {
-    const time = parsed.time.getTime();
-    if (latest === null || time > latest.time) latest = { name: fileName, time };
-  }
-  return latest?.name ?? null;
+  return latestBackupFile(backupsDir)?.fileName ?? null;
 }
 
 function resolveLocalBackup(

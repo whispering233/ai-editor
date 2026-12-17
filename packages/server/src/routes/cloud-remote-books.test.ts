@@ -21,7 +21,7 @@ import { initCloudState, readBookState } from "../cloud/state.js";
 import { cloudRoutes } from "./cloud.js";
 import { projectRoutes } from "./project.js";
 import { setProjectRoot } from "../workspace.js";
-import { configureCloud, createTestApp, HOST_HEADERS, JSON_HEADERS, projectCycle, stubStoreDav, tempDirs, type StoreDav } from "../test-support/index.js";
+import { readEnvelope, configureCloud, createTestApp, HOST_HEADERS, JSON_HEADERS, projectCycle, stubStoreDav, tempDirs, type StoreDav } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 const T0 = "2026-08-01T10:00:00Z";
 const DEVICE = "测试机";
@@ -42,10 +42,6 @@ function request(url: string, method: "GET" | "POST", body?: unknown): Promise<R
     headers: body !== undefined ? JSON_HEADERS : HOST_HEADERS,
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
-}
-
-async function errorBody(res: Response): Promise<{ code: string; message: string }> {
-  return ((await res.json()) as { error: { code: string; message: string } }).error;
 }
 
 async function responseData<T>(res: Response): Promise<T> {
@@ -139,7 +135,7 @@ describe("GET /api/v1/cloud/remote-books", () => {
     const res = await request("/api/v1/cloud/remote-books", "GET");
 
     expect(res.status).toBe(409);
-    expect((await errorBody(res)).code).toBe("CLOUD_NOT_CONFIGURED");
+    expect((await readEnvelope(res)).code).toBe("CLOUD_NOT_CONFIGURED");
     expect(dav.spy).not.toHaveBeenCalled();
   });
 
@@ -227,7 +223,7 @@ describe("POST /api/v1/cloud/import-book", () => {
   it("未配置云盘 → 409 CLOUD_NOT_CONFIGURED", async () => {
     const res = await request("/api/v1/cloud/import-book", "POST", { dir_name: "任意" });
     expect(res.status).toBe(409);
-    expect((await errorBody(res)).code).toBe("CLOUD_NOT_CONFIGURED");
+    expect((await readEnvelope(res)).code).toBe("CLOUD_NOT_CONFIGURED");
   });
 
   it("正常导入：新书出现 + id 沿用 + name 归一为目录名 + 该 zip 原样落 .backups/ + 不自动打开", async () => {
@@ -366,7 +362,7 @@ describe("POST /api/v1/cloud/import-book", () => {
     const res = await request("/api/v1/cloud/import-book", "POST", { dir_name: dirName });
 
     expect(res.status).toBe(400);
-    const error = await errorBody(res);
+    const error = await readEnvelope(res);
     expect(error.code).toBe("VALIDATION_ERROR");
     expect(error.message).toContain(otherId);
     expect(error.message).toContain(local.id);
@@ -410,7 +406,7 @@ describe("POST /api/v1/cloud/import-book", () => {
     const again = await request("/api/v1/cloud/import-book", "POST", { dir_name: dirName });
 
     expect(again.status).toBe(409);
-    expect((await errorBody(again)).code).toBe("PROJECT_ALREADY_EXISTS");
+    expect((await readEnvelope(again)).code).toBe("PROJECT_ALREADY_EXISTS");
     expect(readdirSync(join(root, "books")).sort()).toEqual(["重名书", "重名书 (2)"]);
   });
 
@@ -438,7 +434,7 @@ describe("POST /api/v1/cloud/import-book", () => {
 
     const again = await request("/api/v1/cloud/import-book", "POST", { dir_name: dirName });
     expect(again.status).toBe(409);
-    expect((await errorBody(again)).code).toBe("PROJECT_ALREADY_EXISTS");
+    expect((await readEnvelope(again)).code).toBe("PROJECT_ALREADY_EXISTS");
   });
 
   it("目录不存在 / 指定的份不存在 → 404 CLOUD_FILE_NOT_FOUND", async () => {

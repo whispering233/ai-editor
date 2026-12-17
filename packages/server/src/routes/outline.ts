@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
-import { type Db, cascadeSoftDeleteRelations, findOutlineNode, readOutlineFile, countsOf, getDocumentTextLengths, getDocumentUpdatedAts, getOutlineNodeCounts, createOutlineNode, deleteOutlineNode, moveOutlineNode, OutlineError, updateOutlineNodeInfo, nowIso, type OutlineErrorCode } from "@whispering233/ai-editor-db";
+import { type Db, cascadeSoftDeleteRelations, collectNodeSubtreeIds, findOutlineNode, readOutlineFile, countsOf, getDocumentTextLengths, getDocumentUpdatedAts, getOutlineNodeCounts, createOutlineNode, deleteOutlineNode, moveOutlineNode, OutlineError, updateOutlineNodeInfo, nowIso, type OutlineErrorCode } from "@whispering233/ai-editor-db";
 import { type OutlineFileNode, type OutlineFileTree, type OutlineNode, type OutlineNodeType, type OutlineTree, filterDeletedTree, mapOutlineFileToTree } from "@whispering233/ai-editor-shared";
 import { outlineCreateReqSchema, outlineGetQuerySchema, outlineMoveReqSchema, outlineUpdateReqSchema, OUTLINE_NODE_DATA_SCHEMAS, outlineCreateResSchema, outlineDeleteResSchema, outlineMoveResSchema, outlineUpdateResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody, parseQuery } from "../json-body.js";
@@ -25,13 +25,7 @@ function requireOutlineNode(tree: OutlineFileTree, nodeId: string): OutlineFileN
 }
 
 export function collectSubtreeIds(tree: OutlineFileTree, nodeId: string): string[] {
-  const ids: string[] = [];
-  const collectDescendants = (node: OutlineFileNode): void => {
-    ids.push(node.id);
-    for (const child of (node as { children?: OutlineFileNode[] }).children ?? []) collectDescendants(child);
-  };
-  collectDescendants(requireOutlineNode(tree, nodeId));
-  return ids;
+  return collectNodeSubtreeIds(requireOutlineNode(tree, nodeId));
 }
 
 outlineRoutes.get("/", (c) => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SCHEMA_VERSION, createEntity, writeOutlineFile } from "@whispering233/ai-editor-db";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { getCurrentProject } from "../project-context.js";
-import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle, writeChapterText, T1 } from "../test-support/index.js";
+import { api, createTestApp, createTestBook, HOST_HEADERS, projectCycle, writeChapterText, T1 } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { analysisRoutes } from "./analysis.js";
 
@@ -33,25 +33,25 @@ describe("POST /api/v1/analysis/text", () => {
     writeChapterText("ch-1", "残卷残卷残卷");
     writeChapterText("ch-2", "残卷");
 
-    const noBody = await app.request("/api/v1/analysis/text", { method: "POST", headers: HOST_HEADERS });
+    const noBody = await api(app).post("/api/v1/analysis/text");
     const emptyObject = await app.request("/api/v1/analysis/text", {
       method: "POST",
       headers: { ...HOST_HEADERS, "content-type": "application/json" },
       body: "{}",
     });
-    const explicit = await app.request("/api/v1/analysis/text", apiRequest("POST", { keywords: {}, entity_exempt: true, stopwords: [], keep_words: [] }));
+    const explicit = await api(app).post("/api/v1/analysis/text", { keywords: {}, entity_exempt: true, stopwords: [], keep_words: [] });
     expect(noBody.status).toBe(200);
-    const expected = (await noBody.json()).data;
+    const expected = (noBody).data;
     expect((await emptyObject.json()).data).toEqual(expected);
-    expect((await explicit.json()).data).toEqual(expected);
+    expect((explicit).data).toEqual(expected);
     void db;
   });
 
   it("空书：chapters 0 / chars 0 / words [] / 两组关键词 []（仍是 200）", async () => {
     cycle.open(createTestBook());
-    const res = await app.request("/api/v1/analysis/text", { method: "POST", headers: HOST_HEADERS });
+    const res = await api(app).post("/api/v1/analysis/text");
     expect(res.status).toBe(200);
-    expect((await res.json()).data).toEqual({
+    expect((res).data).toEqual({
       summary: { chapters: 0, chars: 0 },
       words: [],
       keywords: { entities: [], plain: [] },
@@ -68,9 +68,9 @@ describe("POST /api/v1/analysis/text", () => {
     writeChapterText("ch-2", "沈停云");
     writeChapterText("ch-3", "小明小明小明");
 
-    const res = await app.request("/api/v1/analysis/text", { method: "POST", headers: HOST_HEADERS });
+    const res = await api(app).post("/api/v1/analysis/text");
     expect(res.status).toBe(200);
-    const body = (await res.json()).data;
+    const body = (res).data;
     expect(body.summary).toEqual({ chapters: 2, chars: "沈停云顾明".length + "沈停云".length });
     expect(body.words).toEqual([
       { word: "沈停云", count: 2, chapters: 2, kind: "entity" },
@@ -88,8 +88,8 @@ describe("POST /api/v1/analysis/text", () => {
     writeChapters([{ id: "ch-1" }]);
     writeChapterText("ch-1", "沈停云沈停云");
 
-    const res = await app.request("/api/v1/analysis/text", apiRequest("POST", { stopwords: ["沈停云"] }));
-    const body = (await res.json()).data;
+    const res = await api(app).post("/api/v1/analysis/text", { stopwords: ["沈停云"] });
+    const body = (res).data;
     expect(body.words).toEqual([]);
     expect(body.keywords.entities).toEqual([]);
   });
@@ -99,11 +99,11 @@ describe("POST /api/v1/analysis/text", () => {
     writeChapters([{ id: "ch-1" }]);
     writeChapterText("ch-1", "了解了情况");
 
-    const dropped = await app.request("/api/v1/analysis/text", apiRequest("POST", { stopwords: ["了解"] }));
-    expect((await dropped.json()).data.words.map((word: { word: string }) => word.word)).not.toContain("了解");
+    const dropped = await api(app).post("/api/v1/analysis/text", { stopwords: ["了解"] });
+    expect((dropped).data.words.map((word: { word: string }) => word.word)).not.toContain("了解");
 
-    const kept = await app.request("/api/v1/analysis/text", apiRequest("POST", { stopwords: ["了解"], keep_words: ["了解"] }));
-    expect((await kept.json()).data.words.map((word: { word: string }) => word.word)).toContain("了解");
+    const kept = await api(app).post("/api/v1/analysis/text", { stopwords: ["了解"], keep_words: ["了解"] });
+    expect((kept).data.words.map((word: { word: string }) => word.word)).toContain("了解");
   });
 
   it("entity_exempt 关：实体仍标 kind=entity，但门槛不再豁免（从主题榜消失）", async () => {
@@ -115,13 +115,13 @@ describe("POST /api/v1/analysis/text", () => {
     writeChapterText("ch-2", "残卷");
     writeChapterText("ch-3", "残卷");
 
-    const on = await app.request("/api/v1/analysis/text", { method: "POST", headers: HOST_HEADERS });
-    const onBody = (await on.json()).data;
+    const on = await api(app).post("/api/v1/analysis/text");
+    const onBody = (on).data;
     expect(onBody.words).toContainEqual({ word: "顾明", count: 1, chapters: 1, kind: "entity" });
     expect(onBody.keywords.entities.map((word: { word: string }) => word.word)).toEqual(["顾明"]);
 
-    const off = await app.request("/api/v1/analysis/text", apiRequest("POST", { entity_exempt: false, keywords: { min_doc_freq: 3 } }));
-    const offBody = (await off.json()).data;
+    const off = await api(app).post("/api/v1/analysis/text", { entity_exempt: false, keywords: { min_doc_freq: 3 } });
+    const offBody = (off).data;
     expect(offBody.words).toContainEqual({ word: "顾明", count: 1, chapters: 1, kind: "entity" });
     expect(offBody.keywords.entities).toEqual([]);
   });
@@ -133,8 +133,8 @@ describe("POST /api/v1/analysis/text", () => {
     writeChapterText("ch-2", "残卷残卷残卷残卷残卷残卷残卷残卷");
     writeChapterText("ch-3", "残卷残卷残卷残卷残卷残卷残卷残卷");
 
-    const base = await app.request("/api/v1/analysis/text", { method: "POST", headers: HOST_HEADERS });
-    expect((await base.json()).data.keywords.plain.map((word: { word: string }) => word.word)).toEqual(["残卷"]);
+    const base = await api(app).post("/api/v1/analysis/text");
+    expect((base).data.keywords.plain.map((word: { word: string }) => word.word)).toEqual(["残卷"]);
 
     const strict = await app.request("/api/v1/analysis/text", {
       method: "POST",
@@ -143,8 +143,8 @@ describe("POST /api/v1/analysis/text", () => {
     });
     expect((await strict.json()).data.keywords.plain.map((word: { word: string }) => word.word)).toEqual(["残卷"]);
 
-    const strictCount = await app.request("/api/v1/analysis/text", apiRequest("POST", { keywords: { min_count: 100 } }));
-    expect((await strictCount.json()).data.keywords.plain).toEqual([]);
+    const strictCount = await api(app).post("/api/v1/analysis/text", { keywords: { min_count: 100 } });
+    expect((strictCount).data.keywords.plain).toEqual([]);
   });
 
   it("非法参数 → 400 VALIDATION_ERROR（越界 / 多余键 / 旧 camelCase 键名）", async () => {
@@ -163,8 +163,8 @@ describe("POST /api/v1/analysis/text", () => {
   });
 
   it("无当前项目 → 409 NO_PROJECT_OPEN", async () => {
-    const res = await app.request("/api/v1/analysis/text", { method: "POST", headers: HOST_HEADERS });
+    const res = await api(app).post("/api/v1/analysis/text");
     expect(res.status).toBe(409);
-    expect((await res.json()).error.code).toBe("NO_PROJECT_OPEN");
+    expect((res).error.code).toBe("NO_PROJECT_OPEN");
   });
 });

@@ -9,7 +9,7 @@ import { requireKind } from "../middleware/kind.js";
 import { KIND_GUARDED_MOUNTS } from "../mounts.js";
 import { getCurrentProject, setCurrentProject } from "../project-context.js";
 import { defaultProposalStore } from "@whispering233/ai-editor-agent";
-import { bootTestServer, createTestBook, emptyOutline, HOST_HEADERS, JSON_HEADERS, outlineSeed, readEnvelope, T0, projectCycle, sandboxHome, type TestEnvelope } from "../test-support/index.js";
+import { api, bootTestServer, createTestBook, emptyOutline, HOST_HEADERS, JSON_HEADERS, outlineSeed, readEnvelope, T0, projectCycle, sandboxHome, type TestEnvelope } from "../test-support/index.js";
 
 const NOVEL_ONLY_MESSAGE = "该端点仅适用于小说工作区";
 
@@ -128,16 +128,16 @@ describe("工作区类型守卫（requireKind）", () => {
     app.get("/api/v1/practice/targets", (c) => c.json(okShared<{ targets: unknown[] }>({ targets: [] })));
 
     const novel = await startWorkspace("novel", novelOutline());
-    const denied = await app.request("/api/v1/practice/targets", { headers: HOST_HEADERS });
+    const denied = await api(app).get("/api/v1/practice/targets");
     expect(denied.status, "小说工作区访问练习端点").toBe(400);
-    expect(((await denied.json()) as { error: { code: string; message: string } }).error).toEqual({
+    expect((denied as { error: { code: string; message: string } }).error).toEqual({
       code: "KIND_MISMATCH",
       message: "该端点仅适用于练习工作区",
     });
     expect(novel.project?.config.kind).toBe("novel");
 
     await startWorkspace("practice");
-    const allowed = await app.request("/api/v1/practice/targets", { headers: HOST_HEADERS });
+    const allowed = await api(app).get("/api/v1/practice/targets");
     expect(allowed.status, "练习工作区访问练习端点").toBe(200);
   });
 });

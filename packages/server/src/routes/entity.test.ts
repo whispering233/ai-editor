@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Hono } from "hono";
 import { createEntity, createRelation, upsertDocument } from "@whispering233/ai-editor-db";
 import { getCurrentProject } from "../project-context.js";
-import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
+import { api, apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { entityRoutes } from "./entity.js";
 import { outlineRoutes } from "./outline.js";
@@ -18,9 +18,28 @@ const app = createTestApp([
 ]);
 
 async function createCharacter(app: Hono, name: string, data?: Record<string, unknown>): Promise<{ id: string }> {
-  const res = await app.request(`/api/v1/entity/character`, apiRequest("POST", { name, ...(data ? { data } : {}) }));
+  const res = await api(app).post(`/api/v1/entity/character`, { name, ...(data ? { data } : {}) });
   expect(res.status).toBe(201);
-  return (await res.json()).data as { id: string };
+  return (res).data as { id: string };
+}
+
+function linkCharacters(a: string, b: string): void {
+  const project = getCurrentProject()!;
+  createRelation(
+    project.db,
+    { sourceType: "character", sourceId: a, targetType: "character", targetId: b, relationType: "ally" },
+    project.root,
+  );
+}
+
+function mountOccursAt(tpId: string, eId: string) {
+  return api(app).post<{ id: string }>("/api/v1/relation", {
+    source_type: "timepoint",
+    source_id: tpId,
+    target_type: "event",
+    target_id: eId,
+    relation_type: "occurs_at",
+  });
 }
 
 describe("GET /api/v1/entity/:type 列表", () => {
@@ -34,8 +53,7 @@ describe("GET /api/v1/entity/:type 列表", () => {
   it("列表返回 EntitySummary（camelCase + 摘要字段）", async () => {
     cycle.open(createTestBook());
     await createCharacter(app, "张三", { role: "主角", status: "alive", custom_fields: { x: 1 } });
-    const res = await app.request("/api/v1/entity/character", { headers: HOST_HEADERS });
-    const body = (await res.json()) as { data: { items: Array<Record<string, unknown>>; total: number } };
+    const body = await api(app).get<{ items: Array<Record<string, unknown>>; total: number }>("/api/v1/entity/character");
     expect(body.data.total).toBe(1);
     const item = body.data.items[0];
     expect(item).toMatchObject({ type: "character", name: "张三", createdAt: expect.any(String), updatedAt: expect.any(String) });
@@ -47,8 +65,7 @@ describe("GET /api/v1/entity/:type 列表", () => {
     cycle.open(createTestBook());
     await createCharacter(app, "张三");
     await app.request("/api/v1/entity/setting", apiRequest("POST", { name: "修仙世界" }));
-    const res = await app.request("/api/v1/entity/setting", { headers: HOST_HEADERS });
-    const body = (await res.json()) as { data: { items: Array<{ name: string }>; total: number } };
+    const body = await api(app).get<{ items: Array<{ name: string }>; total: number }>("/api/v1/entity/setting");
     expect(body.data.total).toBe(1);
     expect(body.data.items[0].name).toBe("修仙世界");
   });
@@ -64,12 +81,10 @@ describe("GET /api/v1/entity/:type 列表", () => {
     cycle.open(createTestBook());
     await createCharacter(app, "张三");
     await createCharacter(app, "李四");
-    const q = await app.request("/api/v1/entity/character?q=张三", { headers: HOST_HEADERS });
-    const qBody = (await q.json()) as { data: { items: Array<{ name: string }>; total: number } };
+    const qBody = await api(app).get<{ items: Array<{ name: string }>; total: number }>("/api/v1/entity/character?q=张三");
     expect(qBody.data.total).toBe(1);
     expect(qBody.data.items[0].name).toBe("张三");
-    const limited = await app.request("/api/v1/entity/character?limit=1", { headers: HOST_HEADERS });
-    const lBody = (await limited.json()) as { data: { items: unknown[]; total: number; limit: number } };
+    const lBody = await api(app).get<{ items: unknown[]; total: number; limit: number }>("/api/v1/entity/character?limit=1");
     expect(lBody.data.items).toHaveLength(1);
     expect(lBody.data.total).toBe(2);
     expect(lBody.data.limit).toBe(1);
@@ -80,24 +95,22 @@ describe("GET /api/v1/entity/:type 列表", () => {
     await createCharacter(app, "甲无档");
     await createCharacter(app, "乙主角", { priority: "protagonist" });
     await createCharacter(app, "丙龙套", { priority: "extra" });
-    const res = await app.request("/api/v1/entity/character?sort=priority", { headers: HOST_HEADERS });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { data: { items: Array<{ name: string }>; total: number } };
+    const body = await api(app).get<{ items: Array<{ name: string }>; total: number }>("/api/v1/entity/character?sort=priority");
+    expect(body.status).toBe(200);
     expect(body.data.total).toBe(3);
     expect(body.data.items.map((i) => i.name)).toEqual(["乙主角", "丙龙套", "甲无档"]);
-    const bad = await app.request("/api/v1/entity/character?sort=relevance", { headers: HOST_HEADERS });
+    const bad = await api(app).get("/api/v1/entity/character?sort=relevance");
     expect(bad.status).toBe(400);
   });
 
   it("priority 清空语义：PUT data.priority = null 回到「未分级」；空串 400（枚举字段例外）", async () => {
     cycle.open(createTestBook());
     const { id } = await createCharacter(app, "清档角色", { priority: "protagonist" });
-    const cleared = await app.request(`/api/v1/entity/character/${id}`, apiRequest("PUT", { data: { priority: null } }));
+    const cleared = await api(app).put(`/api/v1/entity/character/${id}`, { data: { priority: null } });
     expect(cleared.status).toBe(200);
-    const detail = await app.request(`/api/v1/entity/character/${id}`, { headers: HOST_HEADERS });
-    const body = (await detail.json()) as { data: { data: Record<string, unknown> } };
+    const body = await api(app).get<{ data: Record<string, unknown> }>(`/api/v1/entity/character/${id}`);
     expect(body.data.data.priority).toBeNull();
-    const bad = await app.request(`/api/v1/entity/character/${id}`, apiRequest("PUT", { data: { priority: "" } }));
+    const bad = await api(app).put(`/api/v1/entity/character/${id}`, { data: { priority: "" } });
     expect(bad.status).toBe(400);
   });
 
@@ -106,48 +119,34 @@ describe("GET /api/v1/entity/:type 列表", () => {
     await app.request("/api/v1/entity/setting", apiRequest("POST", { name: "青云门", data: { tags: ["势力", "宗门"] } }));
     await app.request("/api/v1/entity/setting", apiRequest("POST", { name: "藏剑阁", data: { tags: ["势力"] } }));
     await app.request("/api/v1/entity/setting", apiRequest("POST", { name: "天地法则", data: { tags: ["法则"] } }));
-    const hit = await app.request("/api/v1/entity/setting?tag=宗门", { headers: HOST_HEADERS });
-    const hitBody = (await hit.json()) as { data: { items: Array<{ name: string }>; total: number } };
+    const hitBody = await api(app).get<{ items: Array<{ name: string }>; total: number }>("/api/v1/entity/setting?tag=宗门");
     expect(hitBody.data.total).toBe(1);
     expect(hitBody.data.items[0].name).toBe("青云门");
-    const multi = await app.request("/api/v1/entity/setting?tag=势力", { headers: HOST_HEADERS });
-    const multiBody = (await multi.json()) as { data: { total: number } };
+    const multiBody = await api(app).get<{ total: number }>("/api/v1/entity/setting?tag=势力");
     expect(multiBody.data.total).toBe(2);
-    const none = await app.request("/api/v1/entity/setting?tag=不存在", { headers: HOST_HEADERS });
-    expect(((await none.json()) as { data: { total: number } }).data.total).toBe(0);
+    const none = await api(app).get("/api/v1/entity/setting?tag=不存在");
+    expect(((none) as { data: { total: number } }).data.total).toBe(0);
     await createCharacter(app, "张三");
-    const charNone = await app.request("/api/v1/entity/character?tag=势力", { headers: HOST_HEADERS });
-    expect(((await charNone.json()) as { data: { total: number } }).data.total).toBe(0);
-    const all = await app.request("/api/v1/entity/setting", { headers: HOST_HEADERS });
-    const allBody = (await all.json()) as { data: { items: Array<{ summary: Record<string, unknown> }> } };
+    const charNone = await api(app).get("/api/v1/entity/character?tag=势力");
+    expect(((charNone) as { data: { total: number } }).data.total).toBe(0);
+    const allBody = await api(app).get<{ items: Array<{ summary: Record<string, unknown> }> }>("/api/v1/entity/setting");
     const qingyun = allBody.data.items.find((i) => (i.summary.tags as string[]).includes("宗门"))!;
     expect(qingyun.summary.tags).toEqual(["势力", "宗门"]);
   });
 
   it("M2：setting 列表附加上级设定（parentId/parentName，belongs_to 映射）与描述摘要（截断 100 字符）", async () => {
     cycle.open(createTestBook());
-    const parentRes = await app.request("/api/v1/entity/setting", apiRequest("POST", { name: "修真界", data: { description: "修仙世界总纲，包含灵气、境界、宗门三大体系。" } }));
-    const parentId = ((await parentRes.json()) as { data: { id: string } }).data.id;
-    const childRes = await app.request("/api/v1/entity/setting", apiRequest("POST", { name: "青云门", data: { description: "青云门是修真界第一宗门。" } }));
-    const childId = ((await childRes.json()) as { data: { id: string } }).data.id;
+    const parentRes = await api(app).post("/api/v1/entity/setting", { name: "修真界", data: { description: "修仙世界总纲，包含灵气、境界、宗门三大体系。" } });
+    const parentId = ((parentRes) as { data: { id: string } }).data.id;
+    const childRes = await api(app).post("/api/v1/entity/setting", { name: "青云门", data: { description: "青云门是修真界第一宗门。" } });
+    const childId = ((childRes) as { data: { id: string } }).data.id;
     const project = getCurrentProject()!;
     createRelation(
       project.db,
       { sourceType: "setting", sourceId: childId, targetType: "setting", targetId: parentId, relationType: "belongs_to" },
       project.root,
     );
-    const res = await app.request("/api/v1/entity/setting", { headers: HOST_HEADERS });
-    const body = (await res.json()) as {
-      data: {
-        items: Array<{
-          id: string;
-          name: string;
-          parentId?: string;
-          parentName?: string;
-          summary: Record<string, unknown>;
-        }>;
-      };
-    };
+    const body = await api(app).get<{ items: Array<{ id: string; name: string; parentId?: string; parentName?: string; summary: Record<string, unknown>; }>; }>("/api/v1/entity/setting");
     const childItem = body.data.items.find((i) => i.id === childId)!;
     expect(childItem.parentId).toBe(parentId);
     expect(childItem.parentName).toBe("修真界");
@@ -156,23 +155,19 @@ describe("GET /api/v1/entity/:type 列表", () => {
     expect(parentItem.parentId).toBeUndefined();
     expect(parentItem.parentName).toBeUndefined();
     await app.request("/api/v1/entity/setting", apiRequest("POST", { name: "藏剑阁", data: { description: "玄".repeat(150) } }));
-    const res2 = await app.request("/api/v1/entity/setting", { headers: HOST_HEADERS });
-    const body2 = (await res2.json()) as {
-      data: { items: Array<{ name: string; summary: Record<string, unknown> }> };
-    };
+    const body2 = await api(app).get<{ items: Array<{ name: string; summary: Record<string, unknown> }> }>("/api/v1/entity/setting");
     const longItem = body2.data.items.find((i) => i.name === "藏剑阁")!;
     expect(longItem.summary.description).toBe("玄".repeat(100));
     await createCharacter(app, "张三");
-    const charRes = await app.request("/api/v1/entity/character", { headers: HOST_HEADERS });
-    const charBody = (await charRes.json()) as { data: { items: Array<{ parentId?: string }> } };
+    const charBody = await api(app).get<{ items: Array<{ parentId?: string }> }>("/api/v1/entity/character");
     expect(charBody.data.items[0].parentId).toBeUndefined();
   });
 
   it("N1：parent_id 上级设定筛选——递归子树（含所有后代、不含自身）、不存在空结果、与 tag 组合、软删联动、分页正确、非 setting 忽略", async () => {
     cycle.open(createTestBook());
     const createSetting = async (name: string, tags?: string[]) => {
-      const res = await app.request("/api/v1/entity/setting", apiRequest("POST", { name, data: tags !== undefined ? { tags } : {} }));
-      return ((await res.json()) as { data: { id: string } }).data.id;
+      const res = await api(app).post("/api/v1/entity/setting", { name, data: tags !== undefined ? { tags } : {} });
+      return ((res) as { data: { id: string } }).data.id;
     };
     const worldId = await createSetting("世界", ["法则", "范围"]);
     const continentId = await createSetting("大陆", ["范围"]);
@@ -189,8 +184,7 @@ describe("GET /api/v1/entity/:type 列表", () => {
     link(sectId, continentId);
 
     const list = async (url: string) => {
-      const res = await app.request(url, { headers: HOST_HEADERS });
-      const body = (await res.json()) as { data: { items: Array<{ id: string; name: string }>; total: number } };
+      const body = await api(app).get<{ items: Array<{ id: string; name: string }>; total: number }>(url);
       return body.data;
     };
 
@@ -214,7 +208,7 @@ describe("GET /api/v1/entity/:type 列表", () => {
     const page2 = await list(`/api/v1/entity/setting?parent_id=${worldId}&limit=1&offset=1`);
     expect(page2.total).toBe(2);
     expect(page2.items).toHaveLength(1);
-    const del = await app.request(`/api/v1/entity/setting/${sectId}`, apiRequest("DELETE"));
+    const del = await api(app).delete(`/api/v1/entity/setting/${sectId}`);
     expect(del.status).toBe(200);
     const after = await list(`/api/v1/entity/setting?parent_id=${continentId}`);
     expect(after.total).toBe(0);
@@ -226,9 +220,9 @@ describe("GET /api/v1/entity/:type 列表", () => {
   it("url 来源筛选（来源判重）：仅 reference 生效——归一后命中 / 未命中 / 空串不过滤；非 reference 传 url 被忽略且不报错", async () => {
     cycle.open(createTestBook());
     const createReference = async (name: string, data?: Record<string, unknown>) => {
-      const res = await app.request("/api/v1/entity/reference", apiRequest("POST", { name, data: { type: "material", ...data } }));
+      const res = await api(app).post("/api/v1/entity/reference", { name, data: { type: "material", ...data } });
       expect(res.status).toBe(201);
-      return ((await res.json()) as { data: { id: string } }).data.id;
+      return ((res) as { data: { id: string } }).data.id;
     };
     const plainId = await createReference("来源甲", { url: "https://example.com/a" });
     const slashedId = await createReference("来源乙", { url: " https://example.com/a/#frag " });
@@ -236,9 +230,9 @@ describe("GET /api/v1/entity/:type 列表", () => {
     await createCharacter(app, "张三");
 
     const get = async (path: string) => {
-      const res = await app.request(path, { headers: HOST_HEADERS });
+      const res = await api(app).get(path);
       expect(res.status).toBe(200);
-      return (await res.json()) as {
+      return (res) as {
         success: boolean;
         data: { items: Array<{ id: string; summary: Record<string, unknown> }>; total: number; offset: number; limit: number };
       };
@@ -269,9 +263,8 @@ describe("GET /api/v1/entity/:type/:id 详情", () => {
   it("返回 data 完整 + deltaCount + relations 空（无关系时）", async () => {
     cycle.open(createTestBook());
     const { id } = await createCharacter(app, "张三", { role: "主角" });
-    const res = await app.request(`/api/v1/entity/character/${id}`, { headers: HOST_HEADERS });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { data: Record<string, unknown> };
+    const body = await api(app).get<Record<string, unknown>>(`/api/v1/entity/character/${id}`);
+    expect(body.status).toBe(200);
     expect(body.data).toMatchObject({ id, type: "character", name: "张三", deltaCount: 0 });
     expect((body.data.data as Record<string, unknown>).role).toBe("主角");
     expect(body.data.relations).toEqual([]);
@@ -281,14 +274,8 @@ describe("GET /api/v1/entity/:type/:id 详情", () => {
     cycle.open(createTestBook());
     const { id: a } = await createCharacter(app, "张三");
     const { id: b } = await createCharacter(app, "李四");
-    const project = getCurrentProject()!;
-    createRelation(
-      project.db,
-      { sourceType: "character", sourceId: a, targetType: "character", targetId: b, relationType: "ally" },
-      project.root,
-    );
-    const res = await app.request(`/api/v1/entity/character/${a}`, { headers: HOST_HEADERS });
-    const body = (await res.json()) as { data: { relations: Array<Record<string, unknown>> } };
+    linkCharacters(a, b);
+    const body = await api(app).get<{ relations: Array<Record<string, unknown>> }>(`/api/v1/entity/character/${a}`);
     expect(body.data.relations).toHaveLength(1);
     expect(body.data.relations[0]).toMatchObject({
       sourceId: a,
@@ -303,14 +290,8 @@ describe("GET /api/v1/entity/:type/:id 详情", () => {
     cycle.open(createTestBook());
     const { id: a } = await createCharacter(app, "张三");
     const { id: b } = await createCharacter(app, "李四");
-    const project = getCurrentProject()!;
-    createRelation(
-      project.db,
-      { sourceType: "character", sourceId: a, targetType: "character", targetId: b, relationType: "ally" },
-      project.root,
-    );
-    const res = await app.request(`/api/v1/entity/character/${b}`, { headers: HOST_HEADERS });
-    const body = (await res.json()) as { data: { relations: Array<Record<string, unknown>> } };
+    linkCharacters(a, b);
+    const body = await api(app).get<{ relations: Array<Record<string, unknown>> }>(`/api/v1/entity/character/${b}`);
     expect(body.data.relations).toHaveLength(1);
     expect(body.data.relations[0]).toMatchObject({
       sourceId: a,
@@ -323,14 +304,8 @@ describe("GET /api/v1/entity/:type/:id 详情", () => {
   it("relations 双向去重：自环 A→A 只出现一次", async () => {
     cycle.open(createTestBook());
     const { id: a } = await createCharacter(app, "张三");
-    const project = getCurrentProject()!;
-    createRelation(
-      project.db,
-      { sourceType: "character", sourceId: a, targetType: "character", targetId: a, relationType: "ally" },
-      project.root,
-    );
-    const res = await app.request(`/api/v1/entity/character/${a}`, { headers: HOST_HEADERS });
-    const body = (await res.json()) as { data: { relations: unknown[] } };
+    linkCharacters(a, a);
+    const body = await api(app).get<{ relations: unknown[] }>(`/api/v1/entity/character/${a}`);
     expect(body.data.relations).toHaveLength(1);
   });
 
@@ -345,7 +320,7 @@ describe("GET /api/v1/entity/:type/:id 详情", () => {
     cycle.open(createTestBook());
     const { id } = await createCharacter(app, "张三");
     await app.request(`/api/v1/entity/character/${id}`, { method: "DELETE", headers: HOST_HEADERS });
-    const res = await app.request(`/api/v1/entity/character/${id}`, { headers: HOST_HEADERS });
+    const res = await api(app).get(`/api/v1/entity/character/${id}`);
     expect(res.status).toBe(404);
   });
 });
@@ -353,9 +328,8 @@ describe("GET /api/v1/entity/:type/:id 详情", () => {
 describe("POST /api/v1/entity/:type 创建", () => {
   it("201 + id 前缀 + createdAt；data 原样透传", async () => {
     cycle.open(createTestBook());
-    const res = await app.request("/api/v1/entity/character", apiRequest("POST", { name: "张三", data: { role: "主角" } }));
-    expect(res.status).toBe(201);
-    const body = (await res.json()) as { success: boolean; data: Record<string, unknown> };
+    const body = await api(app).post<Record<string, unknown>>("/api/v1/entity/character", { name: "张三", data: { role: "主角" } });
+    expect(body.status).toBe(201);
     expect(body.success).toBe(true);
     expect(String(body.data.id)).toMatch(/^char-/);
     expect(body.data.createdAt).toEqual(expect.any(String));
@@ -372,9 +346,9 @@ describe("POST /api/v1/entity/:type 创建", () => {
 
   it("data 按类型精确校验：hook 非法 status → 400；合法通过", async () => {
     cycle.open(createTestBook());
-    const bad = await app.request("/api/v1/entity/hook", apiRequest("POST", { name: "伏笔", data: { status: "sprouted" } }));
+    const bad = await api(app).post("/api/v1/entity/hook", { name: "伏笔", data: { status: "sprouted" } });
     expect(bad.status).toBe(400);
-    const ok = await app.request("/api/v1/entity/hook", apiRequest("POST", { name: "伏笔", data: { status: "planted", payoff_timing: "slow_burn" } }));
+    const ok = await api(app).post("/api/v1/entity/hook", { name: "伏笔", data: { status: "planted", payoff_timing: "slow_burn" } });
     expect(ok.status).toBe(201);
   });
 });
@@ -383,11 +357,10 @@ describe("PUT /api/v1/entity/:type/:id 部分更新", () => {
   it("更新 name；data 浅合并（未传字段保留）", async () => {
     cycle.open(createTestBook());
     const { id } = await createCharacter(app, "张三", { role: "主角", status: "alive" });
-    const res = await app.request(`/api/v1/entity/character/${id}`, apiRequest("PUT", { name: "张三丰", data: { role: "宗师" } }));
+    const res = await api(app).put(`/api/v1/entity/character/${id}`, { name: "张三丰", data: { role: "宗师" } });
     expect(res.status).toBe(200);
-    expect((await res.json()) as { data: { updated: boolean } }).toMatchObject({ data: { updated: true } });
-    const detail = await app.request(`/api/v1/entity/character/${id}`, { headers: HOST_HEADERS });
-    const body = (await detail.json()) as { data: { name: string; data: Record<string, unknown> } };
+    expect((res) as { data: { updated: boolean } }).toMatchObject({ data: { updated: true } });
+    const body = await api(app).get<{ name: string; data: Record<string, unknown> }>(`/api/v1/entity/character/${id}`);
     expect(body.data.name).toBe("张三丰");
     expect(body.data.data).toEqual({ role: "宗师", status: "alive" });
   });
@@ -395,7 +368,7 @@ describe("PUT /api/v1/entity/:type/:id 部分更新", () => {
   it("空 body 的 PUT（部分更新无字段）→ 200 无变化", async () => {
     cycle.open(createTestBook());
     const { id } = await createCharacter(app, "张三");
-    const res = await app.request(`/api/v1/entity/character/${id}`, apiRequest("PUT", {}));
+    const res = await api(app).put(`/api/v1/entity/character/${id}`, {});
     expect(res.status).toBe(200);
   });
 
@@ -423,7 +396,7 @@ describe("DELETE /api/v1/entity/:type/:id 软删", () => {
     cycle.open(createTestBook());
     const { id } = await createCharacter(app, "张三");
     await app.request(`/api/v1/entity/character/${id}`, { method: "DELETE", headers: HOST_HEADERS });
-    const again = await app.request(`/api/v1/entity/character/${id}`, { method: "DELETE", headers: HOST_HEADERS });
+    const again = await api(app).delete(`/api/v1/entity/character/${id}`);
     expect(again.status).toBe(404);
   });
 });
@@ -437,10 +410,10 @@ const REF_PLAIN_MD = "## 五行摘抄\n\n木曰曲直";
 
 describe("reference 参考资料（正文进 document_records）", () => {
   async function createRef(app: Hono, body: Record<string, unknown>) {
-    const res = await app.request("/api/v1/entity/reference", apiRequest("POST", body));
+    const res = await api(app).post("/api/v1/entity/reference", body);
     return {
       status: res.status,
-      json: (await res.json()) as { data: { id: string; data: Record<string, unknown> } },
+      json: (res) as { data: { id: string; data: Record<string, unknown> } },
     };
   }
 
@@ -460,9 +433,9 @@ describe("reference 参考资料（正文进 document_records）", () => {
   }
 
   async function detailData(app: Hono, id: string): Promise<Record<string, unknown>> {
-    const res = await app.request(`/api/v1/entity/reference/${id}`, { headers: HOST_HEADERS });
+    const res = await api(app).get(`/api/v1/entity/reference/${id}`);
     expect(res.status).toBe(200);
-    return ((await res.json()) as { data: { data: Record<string, unknown> } }).data.data;
+    return ((res) as { data: { data: Record<string, unknown> } }).data.data;
   }
 
   it("创建带 content：entities.data 无 content、文档行有且投影正确（直查 SQLite）", async () => {
@@ -513,7 +486,7 @@ describe("reference 参考资料（正文进 document_records）", () => {
     const before = refDocRow(id)!;
     await new Promise((r) => setTimeout(r, 5));
 
-    const res = await app.request(`/api/v1/entity/reference/${id}`, apiRequest("PUT", { name: "新标题", data: { type: "理论" } }));
+    const res = await api(app).put(`/api/v1/entity/reference/${id}`, { name: "新标题", data: { type: "理论" } });
     expect(res.status).toBe(200);
     const entity = getCurrentProject()!.db.prepare("SELECT name, data FROM entities WHERE id = ?").get(id) as { name: string; data: string };
     expect(entity.name).toBe("新标题");
@@ -532,7 +505,7 @@ describe("reference 参考资料（正文进 document_records）", () => {
       .run(JSON.stringify({ type: "素材", content: REF_BLOCKS_JSON }), id);
     expect(entityData(id).content).toBe(REF_BLOCKS_JSON);
 
-    const res = await app.request(`/api/v1/entity/reference/${id}`, apiRequest("PUT", { name: "改名", data: { type: "理论" } }));
+    const res = await api(app).put(`/api/v1/entity/reference/${id}`, { name: "改名", data: { type: "理论" } });
     expect(res.status).toBe(200);
     expect(entityData(id)).toEqual({ type: "理论" });
     expect("content" in entityData(id)).toBe(false);
@@ -557,7 +530,7 @@ describe("reference 参考资料（正文进 document_records）", () => {
     await new Promise((r) => setTimeout(r, 5));
 
     const next = JSON.stringify([{ id: "r9", type: "paragraph", content: [{ type: "text", text: "改稿" }] }]);
-    const res = await app.request(`/api/v1/entity/reference/${id}`, apiRequest("PUT", { data: { content: next } }));
+    const res = await api(app).put(`/api/v1/entity/reference/${id}`, { data: { content: next } });
     expect(res.status).toBe(200);
     const after = refDocRow(id)!;
     expect(after.content).toBe(next);
@@ -579,15 +552,15 @@ describe("reference 参考资料（正文进 document_records）", () => {
     cycle.open(createTestBook());
     const badContents: unknown[] = ["not json", "{}", "[1]", 42];
     for (const content of badContents) {
-      const res = await app.request("/api/v1/entity/reference", apiRequest("POST", { name: "坏正文", data: { content } }));
+      const res = await api(app).post("/api/v1/entity/reference", { name: "坏正文", data: { content } });
       expect(res.status).toBe(400);
-      expect(((await res.json()) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+      expect(((res) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
     }
     expect((getCurrentProject()!.db.prepare("SELECT COUNT(*) AS c FROM entities").get() as { c: number }).c).toBe(0);
     expect((getCurrentProject()!.db.prepare("SELECT COUNT(*) AS c FROM document_records").get() as { c: number }).c).toBe(0);
 
     const { json } = await createRef(app, { name: "正常", data: { type: "素材", content: REF_BLOCKS_JSON } });
-    const bad = await app.request(`/api/v1/entity/reference/${json.data.id}`, apiRequest("PUT", { data: { type: "理论", content: "not json" } }));
+    const bad = await api(app).put(`/api/v1/entity/reference/${json.data.id}`, { data: { type: "理论", content: "not json" } });
     expect(bad.status).toBe(400);
     expect(refDocRow(json.data.id)!.content).toBe(REF_BLOCKS_JSON);
     expect(await detailData(app, json.data.id)).toEqual({ type: "素材", content: REF_BLOCKS_JSON });
@@ -621,8 +594,7 @@ describe("reference 参考资料（正文进 document_records）", () => {
     await createRef(app, { name: "长篇", data: { type: "素材", content: JSON.stringify([{ id: "r1", type: "paragraph", content: [{ type: "text", text: long }] }]) } });
     await createRef(app, { name: "无正文", data: { type: "素材" } });
 
-    const res = await app.request("/api/v1/entity/reference", { headers: HOST_HEADERS });
-    const body = (await res.json()) as { data: { items: Array<{ name: string; summary: Record<string, unknown> }> } };
+    const body = await api(app).get<{ items: Array<{ name: string; summary: Record<string, unknown> }> }>("/api/v1/entity/reference");
     const summaryOf = (name: string): Record<string, unknown> => body.data.items.find((i) => i.name === name)!.summary;
     expect(summaryOf("短篇")).toEqual({ type: "摘抄", content: REF_PLAIN_MD });
     expect(summaryOf("长篇")).toEqual({ type: "素材", content: "长".repeat(120) });
@@ -633,14 +605,13 @@ describe("reference 参考资料（正文进 document_records）", () => {
 
 describe("event 时间轴", () => {
   async function createEvent(app: Hono, name: string, data?: Record<string, unknown>): Promise<{ id: string }> {
-    const res = await app.request(`/api/v1/entity/event`, apiRequest("POST", { name, ...(data ? { data } : {}) }));
+    const res = await api(app).post(`/api/v1/entity/event`, { name, ...(data ? { data } : {}) });
     expect(res.status).toBe(201);
-    return (await res.json()).data as { id: string };
+    return (res).data as { id: string };
   }
 
   async function eventIds(app: Hono): Promise<string[]> {
-    const res = await app.request("/api/v1/entity/event", { headers: HOST_HEADERS });
-    const body = (await res.json()) as { data: { items: Array<{ id: string }> } };
+    const body = await api(app).get<{ items: Array<{ id: string }> }>("/api/v1/entity/event");
     return body.data.items.map((i) => i.id);
   }
 
@@ -651,32 +622,28 @@ describe("event 时间轴", () => {
       tags: ["主线", "伏笔"],
     });
     expect(id).toMatch(/^ev-/);
-    const bad = await app.request("/api/v1/entity/event", apiRequest("POST", { name: "坏事件", data: { tags: "主线" } }));
+    const bad = await api(app).post("/api/v1/entity/event", { name: "坏事件", data: { tags: "主线" } });
     expect(bad.status).toBe(400);
-    const listRes = await app.request("/api/v1/entity/event", { headers: HOST_HEADERS });
-    const listBody = (await listRes.json()) as { data: { items: Array<Record<string, unknown>>; total: number } };
+    const listBody = await api(app).get<{ items: Array<Record<string, unknown>>; total: number }>("/api/v1/entity/event");
     expect(listBody.data.total).toBe(1);
     expect(listBody.data.items[0].summary).toEqual({
       description: "张三在藏经阁发现玉佩",
       tags: ["主线", "伏笔"],
     });
-    const detailRes = await app.request(`/api/v1/entity/event/${id}`, { headers: HOST_HEADERS });
-    const detailBody = (await detailRes.json()) as { data: Record<string, unknown> };
+    const detailBody = await api(app).get<Record<string, unknown>>(`/api/v1/entity/event/${id}`);
     expect(detailBody.data).toMatchObject({ id, type: "event", name: "藏经阁发现玉佩", deltaCount: 0 });
     expect((detailBody.data.data as Record<string, unknown>).description).toBe("张三在藏经阁发现玉佩");
     expect(detailBody.data.relations).toEqual([]);
-    const upd = await app.request(`/api/v1/entity/event/${id}`, apiRequest("PUT", { data: { description: "玉佩被夺" } }));
+    const upd = await api(app).put(`/api/v1/entity/event/${id}`, { data: { description: "玉佩被夺" } });
     expect(upd.status).toBe(200);
-    const detail2 = await app.request(`/api/v1/entity/event/${id}`, { headers: HOST_HEADERS });
-    const body2 = (await detail2.json()) as { data: { data: Record<string, unknown> } };
+    const body2 = await api(app).get<{ data: Record<string, unknown> }>(`/api/v1/entity/event/${id}`);
     expect(body2.data.data).toEqual({ description: "玉佩被夺", tags: ["主线", "伏笔"] });
-    const del = await app.request(`/api/v1/entity/event/${id}`, { method: "DELETE", headers: HOST_HEADERS });
+    const del = await api(app).delete(`/api/v1/entity/event/${id}`);
     expect(del.status).toBe(200);
     expect(await eventIds(app)).toEqual([]);
-    const trash = await app.request("/api/v1/trash", { headers: HOST_HEADERS });
-    const trashBody = (await trash.json()) as { data: { entities: Array<{ id: string; type: string }> } };
+    const trashBody = await api(app).get<{ entities: Array<{ id: string; type: string }> }>("/api/v1/trash");
     expect(trashBody.data.entities.some((e) => e.id === id && e.type === "event")).toBe(true);
-    const restore = await app.request(`/api/v1/trash/entity/event/${id}/restore`, { method: "POST", headers: HOST_HEADERS });
+    const restore = await api(app).post(`/api/v1/trash/entity/event/${id}/restore`);
     expect(restore.status).toBe(200);
     expect(await eventIds(app)).toEqual([id]);
   });
@@ -687,12 +654,11 @@ describe("event 时间轴", () => {
     const e2 = (await createEvent(app, "事件2")).id;
     const initial = await eventIds(app);
     expect(initial).toHaveLength(2);
-    const mv = await app.request(`/api/v1/entity/event/${e2}/move`, apiRequest("PUT", { order: 0 }));
+    const mv = await api(app).put(`/api/v1/entity/event/${e2}/move`, { order: 0 });
     expect(mv.status).toBe(200);
-    expect((await mv.json()) as { data: { moved: boolean } }).toMatchObject({ data: { moved: true } });
+    expect((mv) as { data: { moved: boolean } }).toMatchObject({ data: { moved: true } });
     expect(await eventIds(app)).toEqual([e2, ...initial.filter((i) => i !== e2)]);
-    const desc = await app.request("/api/v1/entity/event?sort=created_at&order=desc", { headers: HOST_HEADERS });
-    const descBody = (await desc.json()) as { data: { items: Array<{ id: string }> } };
+    const descBody = await api(app).get<{ items: Array<{ id: string }> }>("/api/v1/entity/event?sort=created_at&order=desc");
     expect(descBody.data.items.map((i) => i.id)).toEqual([e2, ...initial.filter((i) => i !== e2)]);
     await app.request(`/api/v1/entity/event/${e0}/move`, apiRequest("PUT", { order: 2 }));
     const after = await eventIds(app);
@@ -706,9 +672,9 @@ describe("event 时间轴", () => {
     await app.request(`/api/v1/entity/event/${e2}/move`, apiRequest("PUT", { order: 999 }));
     const ids = await eventIds(app);
     expect(ids[ids.length - 1]).toBe(e2);
-    const neg = await app.request(`/api/v1/entity/event/${e0}/move`, apiRequest("PUT", { order: -1 }));
+    const neg = await api(app).put(`/api/v1/entity/event/${e0}/move`, { order: -1 });
     expect(neg.status).toBe(400);
-    expect(((await neg.json()) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+    expect(((neg) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
     expect((await app.request(`/api/v1/entity/event/${e0}/move`, apiRequest("PUT", {}))).status).toBe(400);
     expect((await app.request(`/api/v1/entity/event/${e0}/move`, apiRequest("PUT", { order: 0, extra: 1 }))).status).toBe(400);
   });
@@ -732,26 +698,24 @@ describe("event 时间轴", () => {
 
 describe("timepoint 时间轴", () => {
   async function createEvent(app: Hono, name: string): Promise<{ id: string }> {
-    const res = await app.request(`/api/v1/entity/event`, apiRequest("POST", { name }));
+    const res = await api(app).post(`/api/v1/entity/event`, { name });
     expect(res.status).toBe(201);
-    return (await res.json()).data as { id: string };
+    return (res).data as { id: string };
   }
 
   async function createTimepoint(app: Hono, name: string): Promise<{ id: string }> {
-    const res = await app.request(`/api/v1/entity/timepoint`, apiRequest("POST", { name }));
+    const res = await api(app).post(`/api/v1/entity/timepoint`, { name });
     expect(res.status).toBe(201);
-    return (await res.json()).data as { id: string };
+    return (res).data as { id: string };
   }
 
   async function timepointIds(app: Hono): Promise<string[]> {
-    const res = await app.request("/api/v1/entity/timepoint", { headers: HOST_HEADERS });
-    const body = (await res.json()) as { data: { items: Array<{ id: string }> } };
+    const body = await api(app).get<{ items: Array<{ id: string }> }>("/api/v1/entity/timepoint");
     return body.data.items.map((i) => i.id);
   }
 
   async function occursAtOf(app: Hono, eventId: string): Promise<Array<Record<string, unknown>>> {
-    const res = await app.request(`/api/v1/relation?target_id=${eventId}&relation_type=occurs_at&depth=1`, { headers: HOST_HEADERS, });
-    const body = (await res.json()) as { data: { relations: Array<Record<string, unknown>> } };
+    const body = await api(app).get<{ relations: Array<Record<string, unknown>> }>(`/api/v1/relation?target_id=${eventId}&relation_type=occurs_at&depth=1`);
     return body.data.relations;
   }
 
@@ -761,12 +725,11 @@ describe("timepoint 时间轴", () => {
     const tp2 = (await createTimepoint(app, "黄昏")).id;
     const initial = await timepointIds(app);
     expect(initial).toHaveLength(2);
-    const mv = await app.request(`/api/v1/entity/timepoint/${tp2}/move`, apiRequest("PUT", { order: 0 }));
+    const mv = await api(app).put(`/api/v1/entity/timepoint/${tp2}/move`, { order: 0 });
     expect(mv.status).toBe(200);
-    expect((await mv.json()) as { data: { moved: boolean } }).toMatchObject({ data: { moved: true } });
+    expect((mv) as { data: { moved: boolean } }).toMatchObject({ data: { moved: true } });
     expect(await timepointIds(app)).toEqual([tp2, tp0]);
-    const desc = await app.request("/api/v1/entity/timepoint?sort=created_at&order=desc", { headers: HOST_HEADERS });
-    const descBody = (await desc.json()) as { data: { items: Array<{ id: string }> } };
+    const descBody = await api(app).get<{ items: Array<{ id: string }> }>("/api/v1/entity/timepoint?sort=created_at&order=desc");
     expect(descBody.data.items.map((i) => i.id)).toEqual([tp2, tp0]);
   });
 
@@ -777,9 +740,9 @@ describe("timepoint 时间轴", () => {
     await app.request(`/api/v1/entity/timepoint/${tp2}/move`, apiRequest("PUT", { order: 999 }));
     const ids = await timepointIds(app);
     expect(ids[ids.length - 1]).toBe(tp2);
-    const neg = await app.request(`/api/v1/entity/timepoint/${tp0}/move`, apiRequest("PUT", { order: -1 }));
+    const neg = await api(app).put(`/api/v1/entity/timepoint/${tp0}/move`, { order: -1 });
     expect(neg.status).toBe(400);
-    expect(((await neg.json()) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+    expect(((neg) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
     expect((await app.request(`/api/v1/entity/timepoint/${tp0}/move`, apiRequest("PUT", {}))).status).toBe(400);
     expect(
       (await app.request(`/api/v1/entity/timepoint/${tp0}/move`, apiRequest("PUT", { order: 0, extra: 1 }))).status,
@@ -800,24 +763,17 @@ describe("timepoint 时间轴", () => {
     const tp1 = (await createTimepoint(app, "黄昏")).id;
     const e0 = (await createEvent(app, "事件0")).id;
     const e1 = (await createEvent(app, "事件1")).id;
-    const mount = await app.request("/api/v1/relation", apiRequest("POST", {
-      source_type: "timepoint",
-      source_id: tp0,
-      target_type: "event",
-      target_id: e0,
-      relation_type: "occurs_at",
-    }));
+    const mount = await mountOccursAt(tp0, e0);
     expect(mount.status).toBe(201);
-    const oldRelId = ((await mount.json()) as { data: { id: string } }).data.id;
-    const mv = await app.request(`/api/v1/entity/event/${e0}/move_to`, apiRequest("POST", { timepoint_id: tp1, order: 1 }));
+    const oldRelId = mount.data.id;
+    const mv = await api(app).post(`/api/v1/entity/event/${e0}/move_to`, { timepoint_id: tp1, order: 1 });
     expect(mv.status).toBe(200);
-    expect((await mv.json()) as { data: { moved: boolean } }).toMatchObject({ data: { moved: true } });
+    expect((mv) as { data: { moved: boolean } }).toMatchObject({ data: { moved: true } });
     const rels = await occursAtOf(app, e0);
     expect(rels).toHaveLength(1);
     expect(rels[0]).toMatchObject({ sourceId: tp1, relationType: "occurs_at" });
     expect(rels[0].id).not.toBe(oldRelId);
-    const evRes = await app.request("/api/v1/entity/event", { headers: HOST_HEADERS });
-    const evBody = (await evRes.json()) as { data: { items: Array<{ id: string }> } };
+    const evBody = await api(app).get<{ items: Array<{ id: string }> }>("/api/v1/entity/event");
     expect(evBody.data.items.map((i) => i.id)).toEqual([e1, e0]);
   });
 
@@ -825,15 +781,9 @@ describe("timepoint 时间轴", () => {
     cycle.open(createTestBook());
     const tp0 = (await createTimepoint(app, "拂晓")).id;
     const e0 = (await createEvent(app, "事件0")).id;
-    const mount = await app.request("/api/v1/relation", apiRequest("POST", {
-      source_type: "timepoint",
-      source_id: tp0,
-      target_type: "event",
-      target_id: e0,
-      relation_type: "occurs_at",
-    }));
-    const relId = ((await mount.json()) as { data: { id: string } }).data.id;
-    const mv = await app.request(`/api/v1/entity/event/${e0}/move_to`, apiRequest("POST", { timepoint_id: tp0, order: 0 }));
+    const mount = await mountOccursAt(tp0, e0);
+    const relId = mount.data.id;
+    const mv = await api(app).post(`/api/v1/entity/event/${e0}/move_to`, { timepoint_id: tp0, order: 0 });
     expect(mv.status).toBe(200);
     const rels = await occursAtOf(app, e0);
     expect(rels).toHaveLength(1);
@@ -845,19 +795,12 @@ describe("timepoint 时间轴", () => {
     cycle.open(createTestBook());
     const tp0 = (await createTimepoint(app, "拂晓")).id;
     const e0 = (await createEvent(app, "事件0")).id;
-    await app.request("/api/v1/relation", apiRequest("POST", {
-      source_type: "timepoint",
-      source_id: tp0,
-      target_type: "event",
-      target_id: e0,
-      relation_type: "occurs_at",
-    }));
+    await mountOccursAt(tp0, e0);
     expect(await occursAtOf(app, e0)).toHaveLength(1);
-    const mv = await app.request(`/api/v1/entity/event/${e0}/move_to`, apiRequest("POST", { timepoint_id: null, order: 0 }));
+    const mv = await api(app).post(`/api/v1/entity/event/${e0}/move_to`, { timepoint_id: null, order: 0 });
     expect(mv.status).toBe(200);
     expect(await occursAtOf(app, e0)).toEqual([]);
-    const evRes = await app.request("/api/v1/entity/event", { headers: HOST_HEADERS });
-    const evBody = (await evRes.json()) as { data: { items: Array<{ id: string }> } };
+    const evBody = await api(app).get<{ items: Array<{ id: string }> }>("/api/v1/entity/event");
     expect(evBody.data.items[0].id).toBe(e0);
   });
 
@@ -865,13 +808,7 @@ describe("timepoint 时间轴", () => {
     cycle.open(createTestBook());
     const tp0 = (await createTimepoint(app, "拂晓")).id;
     const e0 = (await createEvent(app, "事件0")).id;
-    await app.request("/api/v1/relation", apiRequest("POST", {
-      source_type: "timepoint",
-      source_id: tp0,
-      target_type: "event",
-      target_id: e0,
-      relation_type: "occurs_at",
-    }));
+    await mountOccursAt(tp0, e0);
     expect(
       (await app.request("/api/v1/entity/event/ev-nope/move_to", apiRequest("POST", { timepoint_id: tp0, order: 0 }))).status,
     ).toBe(404);
@@ -880,15 +817,15 @@ describe("timepoint 时间轴", () => {
       (await app.request(`/api/v1/entity/event/${e0}/move_to`, apiRequest("POST", { timepoint_id: tp0, order: 0 }))).status,
     ).toBe(404);
     await app.request(`/api/v1/trash/entity/event/${e0}/restore`, { method: "POST", headers: HOST_HEADERS });
-    const bad = await app.request(`/api/v1/entity/event/${e0}/move_to`, apiRequest("POST", { timepoint_id: "tp-999", order: 0 }));
+    const bad = await api(app).post(`/api/v1/entity/event/${e0}/move_to`, { timepoint_id: "tp-999", order: 0 });
     expect(bad.status).toBe(400);
-    expect(((await bad.json()) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+    expect(((bad) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
     const rels = await occursAtOf(app, e0);
     expect(rels).toHaveLength(1);
     expect(rels[0].sourceId).toBe(tp0);
     const tp1 = (await createTimepoint(app, "黄昏")).id;
     await app.request(`/api/v1/entity/timepoint/${tp1}`, { method: "DELETE", headers: HOST_HEADERS });
-    const soft = await app.request(`/api/v1/entity/event/${e0}/move_to`, apiRequest("POST", { timepoint_id: tp1, order: 0 }));
+    const soft = await api(app).post(`/api/v1/entity/event/${e0}/move_to`, { timepoint_id: tp1, order: 0 });
     expect(soft.status).toBe(400);
     expect(await occursAtOf(app, e0)).toHaveLength(1);
     expect(
@@ -902,26 +839,22 @@ describe("timepoint 时间轴", () => {
 
 describe("设定 move（同级重排 / 改父 + 重排复合写）", () => {
   async function createSetting(app: Hono, name: string): Promise<string> {
-    const res = await app.request("/api/v1/entity/setting", apiRequest("POST", { name }));
+    const res = await api(app).post("/api/v1/entity/setting", { name });
     expect(res.status).toBe(201);
-    return ((await res.json()) as { data: { id: string } }).data.id;
+    return ((res) as { data: { id: string } }).data.id;
   }
   async function addEdge(app: Hono, childId: string, parentId: string): Promise<void> {
-    const res = await app.request(
-      "/api/v1/relation",
-      apiRequest("POST", {
+    const res = await api(app).post("/api/v1/relation", {
         source_type: "setting",
         source_id: childId,
         target_type: "setting",
         target_id: parentId,
         relation_type: "belongs_to",
-      }),
-    );
+      });
     expect(res.status).toBe(201);
   }
   async function settingItems(app: Hono): Promise<Array<{ id: string; sortOrder?: number }>> {
-    const res = await app.request("/api/v1/entity/setting?limit=200", { headers: HOST_HEADERS });
-    const body = (await res.json()) as { data: { items: Array<{ id: string; sortOrder?: number }> } };
+    const body = await api(app).get<{ items: Array<{ id: string; sortOrder?: number }> }>("/api/v1/entity/setting?limit=200");
     return body.data.items;
   }
 
@@ -935,9 +868,9 @@ describe("设定 move（同级重排 / 改父 + 重排复合写）", () => {
       data: { items: Array<{ id: string; sortOrder?: number }> },
     };
     expect(chars.data.items.find((i) => i.id === char.id)!.sortOrder).toBeUndefined();
-    const mv = await app.request(`/api/v1/entity/setting/${c}/move`, apiRequest("PUT", { parent_id: null, order: 0 }));
+    const mv = await api(app).put(`/api/v1/entity/setting/${c}/move`, { parent_id: null, order: 0 });
     expect(mv.status).toBe(200);
-    expect(((await mv.json()) as { data: { moved: boolean } }).data).toEqual({ moved: true });
+    expect(((mv) as { data: { moved: boolean } }).data).toEqual({ moved: true });
     const items = await settingItems(app);
     expect(items.find((i) => i.id === c)!.sortOrder).toBe(0);
     expect(items.find((i) => i.id === a)!.sortOrder).toBe(1);
@@ -951,7 +884,7 @@ describe("设定 move（同级重排 / 改父 + 重排复合写）", () => {
     const c = await createSetting(app, "C");
     await addEdge(app, b, a);
     await addEdge(app, c, a);
-    const mv = await app.request(`/api/v1/entity/setting/${b}/move`, apiRequest("PUT", { parent_id: c, order: 0 }));
+    const mv = await api(app).put(`/api/v1/entity/setting/${b}/move`, { parent_id: c, order: 0 });
     expect(mv.status).toBe(200);
     const rels = (await (await app.request("/api/v1/relation?depth=1", { headers: HOST_HEADERS })).json()) as {
       data: { relations: Array<{ sourceId: string; targetId: string; relationType: string }> },
@@ -961,14 +894,14 @@ describe("设定 move（同级重排 / 改父 + 重排复合写）", () => {
       .map((r) => r.sourceId + "->" + r.targetId);
     expect(edges).toContain(b + "->" + c);
     expect(edges).not.toContain(b + "->" + a);
-    const cyc = await app.request(`/api/v1/entity/setting/${a}/move`, apiRequest("PUT", { parent_id: b, order: 0 }));
+    const cyc = await api(app).put(`/api/v1/entity/setting/${a}/move`, { parent_id: b, order: 0 });
     expect(cyc.status).toBe(400);
-    expect(((await cyc.json()) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
-    const self = await app.request(`/api/v1/entity/setting/${a}/move`, apiRequest("PUT", { parent_id: a, order: 0 }));
+    expect(((cyc) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+    const self = await api(app).put(`/api/v1/entity/setting/${a}/move`, { parent_id: a, order: 0 });
     expect(self.status).toBe(400);
-    const nop = await app.request(`/api/v1/entity/setting/${a}/move`, apiRequest("PUT", { parent_id: "set-nope", order: 0 }));
+    const nop = await api(app).put(`/api/v1/entity/setting/${a}/move`, { parent_id: "set-nope", order: 0 });
     expect(nop.status).toBe(400);
-    const nf = await app.request("/api/v1/entity/setting/set-nope/move", apiRequest("PUT", { parent_id: null, order: 0 }));
+    const nf = await api(app).put("/api/v1/entity/setting/set-nope/move", { parent_id: null, order: 0 });
     expect(nf.status).toBe(404);
     expect(
       (await app.request(`/api/v1/entity/setting/${a}/move`, apiRequest("PUT", { parent_id: null, order: -1 }))).status,
@@ -986,9 +919,9 @@ describe("GET /api/v1/entity/character/:id/mentions（人物正文提及）", ()
     title: string,
     parent_id: string,
   ): Promise<{ id: string }> {
-    const res = await app.request("/api/v1/outline", apiRequest("POST", { type, title, parent_id }));
+    const res = await api(app).post("/api/v1/outline", { type, title, parent_id });
     expect(res.status).toBe(201);
-    return (await res.json()).data as { id: string };
+    return (res).data as { id: string };
   }
 
   function seedChapterText(chapterId: string, text: string): void {
@@ -1062,7 +995,7 @@ describe("GET /api/v1/entity/character/:id/mentions（人物正文提及）", ()
     seedChapterText(ch1.id, "顾明在第一章。");
     seedChapterText(ch2.id, "顾明在第二章。");
 
-    const deleted = await app.request(`/api/v1/outline/${ch1.id}`, { method: "DELETE", headers: HOST_HEADERS, });
+    const deleted = await api(app).delete(`/api/v1/outline/${ch1.id}`);
     expect(deleted.status).toBe(200);
 
     const body = (await (await getMentions(app, gu.id)).json()) as {
@@ -1119,14 +1052,12 @@ describe("GET /api/v1/entity/directory（全量名录）", () => {
     const db = getCurrentProject()!.db;
     for (let i = 0; i < 201; i += 1) createEntity(db, { type: "character", name: `角色${i}` });
 
-    const res = await app.request("/api/v1/entity/directory", { headers: HOST_HEADERS });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { data: { items: unknown[] } };
+    const body = await api(app).get<{ items: unknown[] }>("/api/v1/entity/directory");
+    expect(body.status).toBe(200);
     expect(body.data.items).toHaveLength(201);
 
-    const listRes = await app.request("/api/v1/entity/location", { headers: HOST_HEADERS });
-    expect(listRes.status).toBe(200);
-    const listBody = (await listRes.json()) as { data: Record<string, unknown> };
+    const listBody = await api(app).get<Record<string, unknown>>("/api/v1/entity/location");
+    expect(listBody.status).toBe(200);
     expect(listBody.data).toHaveProperty("offset");
   });
 });

@@ -16,7 +16,7 @@ import { buildFocusText, FOCUS_CHAPTER_EXCERPT_CHARS } from "../chat-context.js"
 import { getModelRuntime, resetModelRuntime } from "../model-runtime.js";
 import { initDebugConfig } from "../debug.js";
 
-import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, outlineSeed, projectCycle, sandboxHome, tempDirs, createFauxEnv, readSseFrames, waitFor, type FauxEnv, createFauxModel } from "../test-support/index.js";
+import { api, apiRequest, createTestApp, createTestBook, HOST_HEADERS, outlineSeed, projectCycle, sandboxHome, tempDirs, createFauxEnv, readSseFrames, waitFor, type FauxEnv, createFauxModel } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import type { SseFrame } from "../test-support/sse.js";
 
@@ -160,6 +160,26 @@ const assistantMessage = (text: string): AssistantMessage => ({
   timestamp: 1_700_000_000_000,
 });
 
+async function beginSlowChat(project: ProjectContext, proposalId: string) {
+  const env = await createFauxEnv();
+  const { promise: gate, release } = deferred();
+  let providerSignal: AbortSignal | undefined;
+  scripted(env, [
+    async (_context, options) => {
+      providerSignal = options?.signal as AbortSignal | undefined;
+      await gate;
+      return fauxAssistantMessage("迟到回复");
+    },
+  ]);
+  defaultProposalStore.set(seedProposal(project, proposalId));
+  const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+  const pending = await chatRequest(app, { message: "慢问题" });
+  const reader = pending.body!.getReader();
+  await reader.read();
+  await waitFor(() => env.requests.length >= 1);
+  return { env, reader, release, providerSignal: () => providerSignal };
+}
+
 function seedProposal(project: ProjectContext, proposalId = "prop_seed"): Proposal {
   return {
     proposal_id: proposalId,
@@ -220,9 +240,9 @@ describe("GET /chat/sessions 会话列表", () => {
     const secondId = (second.find((f) => f.event === "session")!.data as { session_id: string }).session_id;
     expect(secondId).not.toBe(firstId);
 
-    const res = await app.request("/api/v1/chat/sessions", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/chat/sessions");
     expect(res.status).toBe(200);
-    const { data } = await res.json();
+    const { data } = res;
     const ids = data.sessions.map((s: { id: string }) => s.id);
     expect(ids).toHaveLength(2);
     expect(new Set(ids)).toEqual(new Set([firstId, secondId]));
@@ -292,9 +312,9 @@ describe("GET /chat/sessions/:id/messages 消息历史", () => {
     const frames = await chatFrames(app, { message: "看下大纲" });
     const sessionId = (frames.find((f) => f.event === "session")!.data as { session_id: string }).session_id;
 
-    const res = await app.request(`/api/v1/chat/sessions/${sessionId}/messages`, { headers: HOST_HEADERS });
+    const res = await api(app).get(`/api/v1/chat/sessions/${sessionId}/messages`);
     expect(res.status).toBe(200);
-    const { data } = await res.json();
+    const { data } = res;
     expect(data.sessionId).toBe(sessionId);
     expect(data.messages.map((m: { role: string }) => m.role)).toEqual(["user", "assistant", "tool", "assistant"]);
     expect(data.messages[0].content).toBe("看下大纲");
@@ -323,14 +343,14 @@ describe("GET /chat/sessions/:id/messages 消息历史", () => {
     const sessionId = manager.getSessionId();
 
     const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
-    const res = await app.request(`/api/v1/chat/sessions/${sessionId}/messages`, { headers: HOST_HEADERS });
+    const res = await api(app).get(`/api/v1/chat/sessions/${sessionId}/messages`);
     expect(res.status).toBe(200);
-    const { data } = await res.json();
+    const { data } = res;
     expect(data.messages.map((m: { role: string }) => m.role)).toEqual(["user", "assistant"]);
     expect(data.messages.map((m: { content: string }) => m.content)).toEqual(["旧问题", "新回答"]);
 
-    const list = await app.request("/api/v1/chat/sessions", { headers: HOST_HEADERS });
-    const sessions = (await list.json()).data.sessions as { id: string; messageCount: number; lastMessage: string }[];
+    const list = await api(app).get("/api/v1/chat/sessions");
+    const sessions = list.data.sessions as { id: string; messageCount: number; lastMessage: string }[];
     const target = sessions.find((session) => session.id === sessionId);
     expect(target?.messageCount).toBe(2);
     expect(target?.lastMessage).toBe("新回答");
@@ -344,9 +364,9 @@ describe("GET /chat/sessions/:id/messages 消息历史", () => {
 
     process.env.DEEPSEEK_API_KEY = "chat-test-key";
     resetModelRuntime();
-    const res = await app.request(`/api/v1/chat/sessions/${sessionId}/messages`, { headers: HOST_HEADERS });
+    const res = await api(app).get(`/api/v1/chat/sessions/${sessionId}/messages`);
     expect(res.status).toBe(200);
-    const { data } = await res.json();
+    const { data } = res;
     expect(data.contextUsage.tokens).toBeGreaterThan(0);
     expect(data.contextUsage.percent).toBeGreaterThan(0);
     expect(data.contextUsage.estimated).toBe(true);
@@ -372,9 +392,9 @@ describe("GET /chat/sessions/:id/messages 消息历史", () => {
     const sessionId = (frames.find((f) => f.event === "session")!.data as { session_id: string }).session_id;
 
     expect(await (await getModelRuntime()).getAvailable()).toHaveLength(0);
-    const res = await app.request(`/api/v1/chat/sessions/${sessionId}/messages`, { headers: HOST_HEADERS });
+    const res = await api(app).get(`/api/v1/chat/sessions/${sessionId}/messages`);
     expect(res.status).toBe(200);
-    const { data } = await res.json();
+    const { data } = res;
     expect("contextUsage" in data).toBe(false);
   });
 });
@@ -406,9 +426,9 @@ describe("GET branches / messages?leaf / POST branch_from", () => {
     resetModelRuntime();
     const app = buildApp(createChatRoutes());
 
-    const active = await app.request(`/api/v1/chat/sessions/${fixture.sessionId}/messages`, { headers: HOST_HEADERS });
+    const active = await api(app).get(`/api/v1/chat/sessions/${fixture.sessionId}/messages`);
     expect(active.status).toBe(200);
-    const activeData = (await active.json()).data;
+    const activeData = active.data;
     expect(activeData.leafId).toBe(fixture.newAssistantId);
     expect(activeData.activeLeafId).toBe(fixture.newAssistantId);
     expect(activeData.contextUsage).toBeTruthy();
@@ -427,34 +447,27 @@ describe("GET branches / messages?leaf / POST branch_from", () => {
       },
     ]);
 
-    const branches = await app.request(`/api/v1/chat/sessions/${fixture.sessionId}/branches`, {
-      headers: HOST_HEADERS,
-    });
+    const branches = await api(app).get(`/api/v1/chat/sessions/${fixture.sessionId}/branches`);
     expect(branches.status).toBe(200);
-    const branchesData = (await branches.json()).data;
+    const branchesData = branches.data;
     expect(branchesData).toEqual({
       leafId: fixture.newAssistantId,
       activeLeafId: fixture.newAssistantId,
       branchPoints: activeData.branchPoints,
     });
 
-    const preview = await app.request(
-      `/api/v1/chat/sessions/${fixture.sessionId}/messages?leaf=${fixture.oldAssistantId}`,
-      { headers: HOST_HEADERS },
-    );
+    const preview = await api(app).get(`/api/v1/chat/sessions/${fixture.sessionId}/messages?leaf=${fixture.oldAssistantId}`);
     expect(preview.status).toBe(200);
-    const previewData = (await preview.json()).data;
+    const previewData = preview.data;
     expect(previewData.leafId).toBe(fixture.oldAssistantId);
     expect(previewData.activeLeafId).toBe(fixture.newAssistantId);
     expect(previewData.messages.map((m: { content: string }) => m.content)).toEqual(["旧问题", "旧回答"]);
     expect("contextUsage" in previewData).toBe(false);
     expect(previewData.branchPoints[0].messageId).toBe(fixture.oldUserId);
 
-    const unknown = await app.request(`/api/v1/chat/sessions/${fixture.sessionId}/messages?leaf=missing`, {
-      headers: HOST_HEADERS,
-    });
+    const unknown = await api(app).get(`/api/v1/chat/sessions/${fixture.sessionId}/messages?leaf=missing`);
     expect(unknown.status).toBe(400);
-    expect((await unknown.json()).error.code).toBe("BRANCH_TARGET_MISSING");
+    expect(unknown.error.code).toBe("BRANCH_TARGET_MISSING");
   });
 
   it("branch_from：从旧分支继续 → 新消息挂在旧末端下，旧分支留档，branchPoints 更新", async () => {
@@ -472,8 +485,8 @@ describe("GET branches / messages?leaf / POST branch_from", () => {
     expect(texts).not.toContain("新问题");
     expect(texts).not.toContain("新回答");
 
-    const history = await app.request(`/api/v1/chat/sessions/${fixture.sessionId}/messages`, { headers: HOST_HEADERS });
-    const historyData = (await history.json()).data;
+    const history = await api(app).get(`/api/v1/chat/sessions/${fixture.sessionId}/messages`);
+    const historyData = history.data;
     expect(historyData.messages.map((m: { content: string }) => m.content)).toEqual([
       "旧问题",
       "旧回答",
@@ -481,10 +494,8 @@ describe("GET branches / messages?leaf / POST branch_from", () => {
       "续写回答",
     ]);
 
-    const branches = await app.request(`/api/v1/chat/sessions/${fixture.sessionId}/branches`, {
-      headers: HOST_HEADERS,
-    });
-    const branchesData = (await branches.json()).data;
+    const branches = await api(app).get(`/api/v1/chat/sessions/${fixture.sessionId}/branches`);
+    const branchesData = branches.data;
     expect(branchesData.branchPoints).toHaveLength(1);
     const branchPoint = branchesData.branchPoints[0];
     expect(branchPoint.messageId).toBe(fixture.oldUserId);
@@ -495,12 +506,9 @@ describe("GET branches / messages?leaf / POST branch_from", () => {
     expect(alternative.answerPreview).toBe("新回答");
     expect(alternative.continuable).toBe(true);
     expect(alternative.createdAt).toEqual(expect.any(String));
-    const alternativePreview = await app.request(
-      `/api/v1/chat/sessions/${fixture.sessionId}/messages?leaf=${alternative.leafId}`,
-      { headers: HOST_HEADERS },
-    );
+    const alternativePreview = await api(app).get(`/api/v1/chat/sessions/${fixture.sessionId}/messages?leaf=${alternative.leafId}`);
     expect(alternativePreview.status).toBe(200);
-    expect((await alternativePreview.json()).data.messages.map((m: { content: string }) => m.content)).toEqual([
+    expect(alternativePreview.data.messages.map((m: { content: string }) => m.content)).toEqual([
       "新问题",
       "新回答",
     ]);
@@ -549,12 +557,9 @@ describe("GET branches / messages?leaf / POST branch_from", () => {
     } satisfies AssistantMessage);
     const dangerousSessionId = manager.getSessionId();
 
-    const systemLeaf = await app.request(
-      `/api/v1/chat/sessions/${dangerousSessionId}/messages?leaf=${systemId}`,
-      { headers: HOST_HEADERS },
-    );
+    const systemLeaf = await api(app).get(`/api/v1/chat/sessions/${dangerousSessionId}/messages?leaf=${systemId}`);
     expect(systemLeaf.status).toBe(400);
-    expect((await systemLeaf.json()).error.code).toBe("BRANCH_TARGET_MISSING");
+    expect(systemLeaf.error.code).toBe("BRANCH_TARGET_MISSING");
 
     const dangling = await chatRequest(app, { message: "继续", session_id: dangerousSessionId, branch_from: danglingAssistantId });
     expect(dangling.status).toBe(400);
@@ -586,19 +591,13 @@ describe("GET 思维链全文", () => {
     const assistant = messages.data.messages.find((m: { role: string }) => m.role === "assistant");
     const blockIndex = assistant.thinking[0].blockIndex;
 
-    const ok = await app.request(
-      `/api/v1/chat/sessions/${sessionId}/messages/${assistant.id}/thinking?blockIndex=${blockIndex}`,
-      { headers: HOST_HEADERS },
-    );
+    const ok = await api(app).get(`/api/v1/chat/sessions/${sessionId}/messages/${assistant.id}/thinking?blockIndex=${blockIndex}`);
     expect(ok.status).toBe(200);
-    expect((await ok.json()).data.thinking).toBe(longThinking);
+    expect(ok.data.thinking).toBe(longThinking);
 
-    const textBlock = await app.request(
-      `/api/v1/chat/sessions/${sessionId}/messages/${assistant.id}/thinking?blockIndex=${blockIndex + 1}`,
-      { headers: HOST_HEADERS },
-    );
+    const textBlock = await api(app).get(`/api/v1/chat/sessions/${sessionId}/messages/${assistant.id}/thinking?blockIndex=${blockIndex + 1}`);
     expect(textBlock.status).toBe(404);
-    expect((await textBlock.json()).error.code).toBe("THINKING_NOT_FOUND");
+    expect(textBlock.error.code).toBe("THINKING_NOT_FOUND");
   });
 });
 
@@ -609,14 +608,14 @@ describe("DELETE /chat/sessions/:id", () => {
     const frames = await chatFrames(app, { message: "你好" });
     const sessionId = (frames.find((f) => f.event === "session")!.data as { session_id: string }).session_id;
 
-    const unknown = await app.request("/api/v1/chat/sessions/nope", { method: "DELETE", headers: HOST_HEADERS });
+    const unknown = await api(app).delete("/api/v1/chat/sessions/nope");
     expect(unknown.status).toBe(404);
 
     const deleted = await app.request(`/api/v1/chat/sessions/${sessionId}`, { method: "DELETE", headers: HOST_HEADERS });
     expect(deleted.status).toBe(200);
     expect(await deleted.json()).toEqual({ success: true, data: { deleted: true } });
 
-    const again = await app.request(`/api/v1/chat/sessions/${sessionId}`, { method: "DELETE", headers: HOST_HEADERS });
+    const again = await api(app).delete(`/api/v1/chat/sessions/${sessionId}`);
     expect(again.status).toBe(404);
 
     const list = await (await app.request("/api/v1/chat/sessions", { headers: HOST_HEADERS })).json();
@@ -650,13 +649,13 @@ describe("DELETE /chat/sessions/:id", () => {
     const drain = readSseFrames(pendingResponse);
     await waitFor(() => env.requests.length >= 2);
 
-    const busy = await app.request(`/api/v1/chat/sessions/${sessionId}`, { method: "DELETE", headers: HOST_HEADERS });
+    const busy = await api(app).delete(`/api/v1/chat/sessions/${sessionId}`);
     expect(busy.status).toBe(409);
-    expect((await busy.json()).error.code).toBe("SESSION_BUSY");
+    expect(busy.error.code).toBe("SESSION_BUSY");
 
     release();
     await drain;
-    const after = await app.request(`/api/v1/chat/sessions/${sessionId}`, { method: "DELETE", headers: HOST_HEADERS });
+    const after = await api(app).delete(`/api/v1/chat/sessions/${sessionId}`);
     expect(after.status).toBe(200);
   });
 });
@@ -1029,8 +1028,8 @@ describe("POST /chat SSE 事件集与过滤", () => {
     expect(texts).not.toContain("旧问题");
     expect(texts).not.toContain("旧回答");
 
-    const history = await app.request(`/api/v1/chat/sessions/${sessionId}/messages`, { headers: HOST_HEADERS });
-    const { data } = await history.json();
+    const history = await api(app).get(`/api/v1/chat/sessions/${sessionId}/messages`);
+    const { data } = history;
     expect(data.messages.map((m: { content: string }) => m.content)).toEqual(["新问题", "新回答"]);
 
     const opened = await readProjectSession(project.root, sessionId);
@@ -1053,8 +1052,8 @@ describe("POST /chat SSE 事件集与过滤", () => {
     expect(texts.match(/同一问题/g)).toHaveLength(1);
     expect(texts).not.toContain("第一版");
 
-    const history = await app.request(`/api/v1/chat/sessions/${sessionId}/messages`, { headers: HOST_HEADERS });
-    const { data } = await history.json();
+    const history = await api(app).get(`/api/v1/chat/sessions/${sessionId}/messages`);
+    const { data } = history;
     expect(data.messages.map((m: { content: string }) => m.content)).toEqual(["同一问题", "第二版"]);
   });
 
@@ -1081,8 +1080,8 @@ describe("POST /chat SSE 事件集与过滤", () => {
     const texts = env.requests[0]!.messages.map((m) => JSON.stringify(m.content)).join("\n");
     expect(texts.match(/唯一问题/g)).toHaveLength(1);
 
-    const history = await app.request(`/api/v1/chat/sessions/${sessionId}/messages`, { headers: HOST_HEADERS });
-    const { data } = await history.json();
+    const history = await api(app).get(`/api/v1/chat/sessions/${sessionId}/messages`);
+    const { data } = history;
     expect(data.messages.map((m: { content: string }) => m.content)).toEqual(["唯一问题", "重跑回答"]);
   });
 
@@ -1113,31 +1112,14 @@ describe("POST /chat SSE 事件集与过滤", () => {
 
   it("断开取消：provider signal 被 abort + 未确认提案作废 + 在途登记释放", async () => {
     const project = openProject();
-    const env = await createFauxEnv();
-    const { promise: gate, release } = deferred();
-    let providerSignal: AbortSignal | undefined;
-    scripted(env, [
-      async (_context, options) => {
-        providerSignal = options?.signal as AbortSignal | undefined;
-        await gate;
-        return fauxAssistantMessage("迟到回复");
-      },
-    ]);
-    defaultProposalStore.set(seedProposal(project, "prop_pending"));
-
-    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
-    const pending = await chatRequest(app, { message: "慢问题" });
-    const reader = pending.body!.getReader();
-    await reader.read();
-    await waitFor(() => env.requests.length >= 1);
-
+    const { env, reader, release, providerSignal } = await beginSlowChat(project, "prop_pending");
     await reader.cancel().catch(() => {});
-
-    await waitFor(() => providerSignal?.aborted === true);
+    await waitFor(() => providerSignal()?.aborted === true);
     release();
     await waitFor(() => defaultProposalStore.size() === 0);
 
     scripted(env, [() => fauxAssistantMessage("新的回复")]);
+    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
     const again = await chatRequest(app, { message: "再来" });
     expect(again.status).toBe(200);
     await readSseFrames(again);
@@ -1654,29 +1636,10 @@ describe("工具结果截断可观测性", () => {
 describe("项目切换清理", () => {
   it("切项目 → 在途流被中止（provider signal aborted）+ 未确认提案作废", async () => {
     const project = openProject();
-    const env = await createFauxEnv();
-    const { promise: gate, release } = deferred();
-    let providerSignal: AbortSignal | undefined;
-    scripted(env, [
-      async (_context, options) => {
-        providerSignal = options?.signal as AbortSignal | undefined;
-        await gate;
-        return fauxAssistantMessage("迟到回复");
-      },
-    ]);
-    defaultProposalStore.set(seedProposal(project, "prop_before_switch"));
-    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
-
-    const pending = await chatRequest(app, { message: "慢问题" });
-    const reader = pending.body!.getReader();
-    await reader.read();
-    await waitFor(() => env.requests.length >= 1);
-
+    const { reader, release, providerSignal } = await beginSlowChat(project, "prop_before_switch");
     setCurrentProject(null);
-
-    expect(providerSignal?.aborted).toBe(true);
+    expect(providerSignal()?.aborted).toBe(true);
     expect(defaultProposalStore.size()).toBe(0);
-
     release();
     await reader.cancel().catch(() => {});
   });

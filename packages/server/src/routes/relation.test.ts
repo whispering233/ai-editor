@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Hono } from "hono";
 import { nowIso, createEntity, softDeleteEntity } from "@whispering233/ai-editor-db";
 import { getCurrentProject } from "../project-context.js";
-import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle, standardOutline } from "../test-support/index.js";
+import { api, createTestApp, createTestBook, projectCycle, standardOutline } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { relationRoutes } from "./relation.js";
 import { trashRoutes } from "./trash.js";
@@ -36,8 +36,8 @@ async function createRel(
   app: Hono,
   body: Record<string, unknown>,
 ): Promise<{ status: number; body: { success: boolean; data?: RelCreateData; error?: { code: string; message: string } } }> {
-  const res = await app.request("/api/v1/relation", apiRequest("POST", body));
-  return { status: res.status, body: await res.json() };
+  const res = await api(app).post("/api/v1/relation", body);
+  return { status: res.status, body: res };
 }
 
 describe("POST /relation 创建", () => {
@@ -150,8 +150,8 @@ describe("POST /relation 创建", () => {
       metadata: { label: "  盟友  ", description: "  长期合作  ", extra: 1 },
     });
     expect(status).toBe(201);
-    const list = await app.request("/api/v1/relation?depth=1", { headers: HOST_HEADERS });
-    expect((await list.json()).data.relations[0].metadata).toEqual({
+    const list = await api(app).get("/api/v1/relation?depth=1");
+    expect((list).data.relations[0].metadata).toEqual({
       label: "盟友",
       description: "长期合作",
       extra: 1,
@@ -350,12 +350,11 @@ describe("GET /relation 查询", () => {
     await createRel(app, {
       source_type: "character", source_id: charA, target_type: "character", target_id: charB, relation_type: "ally",
     });
-    const res = await app.request(`/api/v1/relation?source_id=${charA}&depth=1`, { headers: HOST_HEADERS });
+    const res = await api(app).get(`/api/v1/relation?source_id=${charA}&depth=1`);
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.data.paths).toBeUndefined();
-    expect(body.data.relations).toHaveLength(1);
-    expect(body.data.relations[0]).toEqual({
+expect(res.data.paths).toBeUndefined();
+    expect(res.data.relations).toHaveLength(1);
+    expect(res.data.relations[0]).toEqual({
       id: expect.stringMatching(/^rel-/),
       sourceType: "character",
       sourceId: charA,
@@ -373,18 +372,17 @@ describe("GET /relation 查询", () => {
     await createRel(app, { source_type: "character", source_id: charA, target_type: "character", target_id: charB, relation_type: "ally" });
     await createRel(app, { source_type: "character", source_id: charB, target_type: "outline_node", target_id: "sc-1", relation_type: "mentor" });
 
-    const res = await app.request(`/api/v1/relation?source_id=${charA}&depth=2`, { headers: HOST_HEADERS });
-    const body = await res.json();
-    expect(body.data.paths).toHaveLength(2);
-    const twoHop = body.data.paths.find((p: { edges: unknown[] }) => p.edges.length === 2)!;
+    const res = await api(app).get(`/api/v1/relation?source_id=${charA}&depth=2`);
+expect(res.data.paths).toHaveLength(2);
+    const twoHop = res.data.paths.find((p: { edges: unknown[] }) => p.edges.length === 2)!;
     expect(twoHop.nodes).toEqual([
       { type: "character", id: charA, name: "阿强" },
       { type: "character", id: charB, name: "阿珍" },
       { type: "outline_node", id: "sc-1", name: "场景一" },
     ]);
     expect(twoHop.edges[1]).toEqual({ from: charB, to: "sc-1", relationType: "mentor" });
-    const d3 = await app.request(`/api/v1/relation?source_id=${charA}&depth=3`, { headers: HOST_HEADERS });
-    expect((await d3.json()).data.paths).toHaveLength(2);
+    const d3 = await api(app).get(`/api/v1/relation?source_id=${charA}&depth=3`);
+    expect((d3).data.paths).toHaveLength(2);
   });
 
   it("可见性：source 软删后关系不可见", async () => {
@@ -392,8 +390,8 @@ describe("GET /relation 查询", () => {
     await createRel(app, { source_type: "character", source_id: charA, target_type: "character", target_id: charB, relation_type: "ally" });
     const project = getCurrentProject()!;
     softDeleteEntity(project.db, charA, nowIso());
-    const res = await app.request("/api/v1/relation?depth=1", { headers: HOST_HEADERS });
-    expect((await res.json()).data.relations).toHaveLength(0);
+    const res = await api(app).get("/api/v1/relation?depth=1");
+    expect((res).data.relations).toHaveLength(0);
   });
 
   it.each([
@@ -414,14 +412,14 @@ describe("DELETE /relation/:id 物理删", () => {
     });
     const id = created.body.data.id;
 
-    const res = await app.request(`/api/v1/relation/${id}`, { method: "DELETE", headers: HOST_HEADERS });
+    const res = await api(app).delete(`/api/v1/relation/${id}`);
     expect(res.status).toBe(200);
-    expect((await res.json()).data).toEqual({ deleted: true });
+    expect((res).data).toEqual({ deleted: true });
 
-    const again = await app.request(`/api/v1/relation/${id}`, { method: "DELETE", headers: HOST_HEADERS });
+    const again = await api(app).delete(`/api/v1/relation/${id}`);
     expect(again.status).toBe(404);
-    expect((await again.json()).error.code).toBe("RELATION_NOT_FOUND");
-    const missing = await app.request("/api/v1/relation/rel-999", { method: "DELETE", headers: HOST_HEADERS });
+    expect((again).error.code).toBe("RELATION_NOT_FOUND");
+    const missing = await api(app).delete("/api/v1/relation/rel-999");
     expect(missing.status).toBe(404);
   });
 });
@@ -432,8 +430,8 @@ describe("PUT /relation/:id 更新元数据", () => {
     id: string,
     body: Record<string, unknown>,
   ): Promise<{ status: number; body: { success: boolean; data?: { updated: boolean }; error?: { code: string; message: string } } }> {
-    const res = await app.request(`/api/v1/relation/${id}`, apiRequest("PUT", body));
-    return { status: res.status, body: await res.json() };
+    const res = await api(app).put(`/api/v1/relation/${id}`, body);
+    return { status: res.status, body: res };
   }
 
   it("正常更新 → 200 { updated: true }；metadata 整体替换（GET 验证旧键不残留）", async () => {
@@ -446,8 +444,8 @@ describe("PUT /relation/:id 更新元数据", () => {
     const res = await putRel(app, id, { metadata: { label: "新标签" } });
     expect(res.status).toBe(200);
     expect(res.body.data).toEqual({ updated: true });
-    const list = await app.request("/api/v1/relation?depth=1", { headers: HOST_HEADERS });
-    expect((await list.json()).data.relations[0].metadata).toEqual({ label: "新标签" });
+    const list = await api(app).get("/api/v1/relation?depth=1");
+    expect((list).data.relations[0].metadata).toEqual({ label: "新标签" });
   });
 
   it("清空：metadata {} → 200；GET 返回 metadata {}（label 键消失，客户端取不到 label）", async () => {
@@ -458,8 +456,8 @@ describe("PUT /relation/:id 更新元数据", () => {
     });
     const res = await putRel(app, created.body.data.id!, { metadata: {} });
     expect(res.status).toBe(200);
-    const list = await app.request("/api/v1/relation?depth=1", { headers: HOST_HEADERS });
-    const meta = (await list.json()).data.relations[0].metadata as Record<string, unknown> | undefined;
+    const list = await api(app).get("/api/v1/relation?depth=1");
+    const meta = (list).data.relations[0].metadata as Record<string, unknown> | undefined;
     expect(meta).toEqual({});
     expect(meta?.label).toBeUndefined();
   });

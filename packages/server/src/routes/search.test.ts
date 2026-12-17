@@ -5,7 +5,7 @@ import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { getCurrentProject } from "../project-context.js";
 import { createTestApp, createTestBook, HOST_HEADERS, outlineSeed, projectCycle, writeChapterText, T1 } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
-import { searchRoutes } from "./search.js";
+import { searchRoutes } from "./misc.js";
 
 const cycle = projectCycle();
 const app = createTestApp({ path: "/api/v1/search", routes: searchRoutes });

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Hono } from "hono";
 import { createRelation, createOutlineNode, deleteOutlineNode, findOutlineNode, readOutlineFile } from "@whispering233/ai-editor-db";
 import { getCurrentProject } from "../project-context.js";
-import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
+import { api, apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { entityRoutes } from "./entity.js";
 import { trashRoutes } from "./trash.js";
 
@@ -15,9 +15,9 @@ const app = createTestApp([
 ]);
 
 async function createCharacter(app: Hono, name: string): Promise<{ id: string }> {
-  const res = await app.request("/api/v1/entity/character", apiRequest("POST", { name }));
+  const res = await api(app).post("/api/v1/entity/character", { name });
   expect(res.status).toBe(201);
-  return (await res.json()).data as { id: string };
+  return (res).data as { id: string };
 }
 
 function seedDelta(entityId: string): void {
@@ -44,9 +44,8 @@ describe("GET /api/v1/trash 列表（entities 填充）", () => {
     await createCharacter(app, "李四");
     await app.request(`/api/v1/entity/character/${id}`, { method: "DELETE", headers: HOST_HEADERS });
 
-    const res = await app.request("/api/v1/trash", { headers: HOST_HEADERS });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { data: { entities: Array<Record<string, unknown>>; nodes: unknown[] } };
+    const body = await api(app).get<{ entities: Array<Record<string, unknown>>; nodes: unknown[] }>("/api/v1/trash");
+    expect(body.status).toBe(200);
     expect(body.data.entities).toHaveLength(1);
     expect(body.data.entities[0]).toEqual({ id, type: "character", name: "张三", deletedAt: expect.any(String) });
     expect(body.data.nodes).toEqual([]);
@@ -69,8 +68,8 @@ describe("POST /api/v1/trash/entity/:type/:id/restore", () => {
     seedDelta(a);
     await app.request(`/api/v1/entity/character/${a}`, { method: "DELETE", headers: HOST_HEADERS });
     expect((await app.request(`/api/v1/entity/character/${a}`, { headers: HOST_HEADERS })).status).toBe(404);
-    const trash = await app.request("/api/v1/trash", { headers: HOST_HEADERS });
-    expect(((await trash.json()) as { data: { entities: unknown[] } }).data.entities).toHaveLength(1);
+    const trash = await api(app).get("/api/v1/trash");
+    expect(((trash) as { data: { entities: unknown[] } }).data.entities).toHaveLength(1);
 
     const res = await app.request(`/api/v1/trash/entity/character/${a}/restore`, apiRequest("POST"));
     expect(res.status).toBe(200);
@@ -78,26 +77,25 @@ describe("POST /api/v1/trash/entity/:type/:id/restore", () => {
       success: true,
       data: { restored: true, restoredRelations: 1, restoredDeltas: 1 },
     });
-    const detail = await app.request(`/api/v1/entity/character/${a}`, { headers: HOST_HEADERS });
-    expect(detail.status).toBe(200);
-    const detailBody = (await detail.json()) as { data: { relations: unknown[]; deltaCount: number } };
+    const detailBody = await api(app).get<{ relations: unknown[]; deltaCount: number }>(`/api/v1/entity/character/${a}`);
+    expect(detailBody.status).toBe(200);
     expect(detailBody.data.relations).toHaveLength(1);
     expect(detailBody.data.deltaCount).toBe(1);
-    const after = await app.request("/api/v1/trash", { headers: HOST_HEADERS });
-    expect(((await after.json()) as { data: { entities: unknown[] } }).data.entities).toEqual([]);
+    const after = await api(app).get("/api/v1/trash");
+    expect(((after) as { data: { entities: unknown[] } }).data.entities).toEqual([]);
   });
 
   it("未软删实体/不存在 → 404 ENTITY_NOT_FOUND；非法 type → 400 VALIDATION_ERROR", async () => {
     cycle.open(createTestBook());
     const { id } = await createCharacter(app, "张三");
-    const live = await app.request(`/api/v1/trash/entity/character/${id}/restore`, apiRequest("POST"));
+    const live = await api(app).post(`/api/v1/trash/entity/character/${id}/restore`);
     expect(live.status).toBe(404);
-    expect(((await live.json()) as { error: { code: string } }).error.code).toBe("ENTITY_NOT_FOUND");
-    const missing = await app.request(`/api/v1/trash/entity/character/char-999/restore`, apiRequest("POST"));
+    expect(((live) as { error: { code: string } }).error.code).toBe("ENTITY_NOT_FOUND");
+    const missing = await api(app).post(`/api/v1/trash/entity/character/char-999/restore`);
     expect(missing.status).toBe(404);
-    const badType = await app.request(`/api/v1/trash/entity/dragon/char-1/restore`, apiRequest("POST"));
+    const badType = await api(app).post(`/api/v1/trash/entity/dragon/char-1/restore`);
     expect(badType.status).toBe(400);
-    expect(((await badType.json()) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+    expect(((badType) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
   });
 });
 
@@ -105,9 +103,9 @@ describe("DELETE /api/v1/trash/entity/:type/:id（purge）", () => {
   it("未软删实体 → 400 VALIDATION_ERROR（purge 仅用于回收站清理），实体不受影响", async () => {
     cycle.open(createTestBook());
     const { id } = await createCharacter(app, "张三");
-    const res = await app.request(`/api/v1/trash/entity/character/${id}`, { method: "DELETE", headers: HOST_HEADERS });
+    const res = await api(app).delete(`/api/v1/trash/entity/character/${id}`);
     expect(res.status).toBe(400);
-    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+    expect(((res) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
     expect((await app.request(`/api/v1/entity/character/${id}`, { headers: HOST_HEADERS })).status).toBe(200);
   });
 
@@ -123,14 +121,14 @@ describe("DELETE /api/v1/trash/entity/:type/:id（purge）", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, data: { purged: true } });
     expect((await app.request(`/api/v1/entity/character/${a}`, { headers: HOST_HEADERS })).status).toBe(404);
-    const bDetail = await app.request(`/api/v1/entity/character/${b}`, { headers: HOST_HEADERS });
-    expect(((await bDetail.json()) as { data: { relations: unknown[] } }).data.relations).toEqual([]);
-    const trash = await app.request("/api/v1/trash", { headers: HOST_HEADERS });
-    expect(((await trash.json()) as { data: { entities: unknown[] } }).data.entities).toEqual([]);
-    const staleRestore = await app.request(`/api/v1/trash/entity/character/${a}/restore`, apiRequest("POST"));
+    const bDetail = await api(app).get(`/api/v1/entity/character/${b}`);
+    expect(((bDetail) as { data: { relations: unknown[] } }).data.relations).toEqual([]);
+    const trash = await api(app).get("/api/v1/trash");
+    expect(((trash) as { data: { entities: unknown[] } }).data.entities).toEqual([]);
+    const staleRestore = await api(app).post(`/api/v1/trash/entity/character/${a}/restore`);
     expect(staleRestore.status).toBe(404);
-    expect(((await staleRestore.json()) as { error: { code: string } }).error.code).toBe("ENTITY_NOT_FOUND");
-    const stalePurge = await app.request(`/api/v1/trash/entity/character/${a}`, { method: "DELETE", headers: HOST_HEADERS });
+    expect(((staleRestore) as { error: { code: string } }).error.code).toBe("ENTITY_NOT_FOUND");
+    const stalePurge = await api(app).delete(`/api/v1/trash/entity/character/${a}`);
     expect(stalePurge.status).toBe(404);
   });
 });
@@ -172,7 +170,7 @@ describe("POST /api/v1/trash/clear（全部清空）", () => {
     expect((await app.request(`/api/v1/entity/character/${deletedId}`, { headers: HOST_HEADERS })).status).toBe(404);
     expect((await app.request(`/api/v1/entity/character/${liveId}`, { headers: HOST_HEADERS })).status).toBe(200);
 
-    const trash = await app.request("/api/v1/trash", { headers: HOST_HEADERS });
-    expect(((await trash.json()) as { data: unknown }).data).toEqual({ entities: [], nodes: [] });
+    const trash = await api(app).get("/api/v1/trash");
+    expect(((trash) as { data: unknown }).data).toEqual({ entities: [], nodes: [] });
   });
 });

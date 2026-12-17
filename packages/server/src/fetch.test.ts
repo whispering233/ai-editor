@@ -1,16 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AuthResult } from "@earendil-works/pi-ai";
 import { createDeepSeekFetch, FETCH_TIMEOUT_MS } from "./fetch.js";
-import { jsonResponse } from "./test-support/index.js";
+import { hangingFetch, jsonResponse, TEST_AUTH as AUTH } from "./test-support/index.js";
 
-const AUTH: AuthResult = { auth: { apiKey: "sk-test" }, source: "DEEPSEEK_API_KEY" };
 const REQUESTED = "https://example.com/article";
-
-const hangingFetch = (async (_url: string, init?: RequestInit) =>
-  new Promise((_resolve, reject) => {
-    if (init?.signal?.aborted === true) reject(new Error("aborted"));
-    else init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
-  })) as unknown as typeof fetch;
 
 function client(options: { auth?: AuthResult; response?: Response; fetchImpl?: typeof fetch } = {}) {
   const fetchImpl =

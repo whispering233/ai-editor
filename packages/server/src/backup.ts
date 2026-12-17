@@ -53,6 +53,14 @@ function resolveBackupName(name: string | undefined, allowBlank: boolean): strin
 
 export const MAX_UNZIP_BUDGET = 200 * 1024 * 1024;
 
+function unlinkIfExists(path: string): void {
+  try {
+    unlinkSync(path);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+  }
+}
+
 const BACKUP_CHANGE_TOLERANCE_MS = 1000;
 
 function assertBackupFileNameFormat(fileName: string): NonNullable<ReturnType<typeof parseBackupFileName>> {
@@ -373,12 +381,18 @@ function resolveBackupFrequency(value: number | null | undefined): number | null
   return (BACKUP_FREQUENCIES as readonly number[]).includes(value) ? value : null;
 }
 
-function latestBackupTime(backupsDir: string): Date | null {
-  let latest: Date | null = null;
-  for (const { parsed } of collectParsedBackups(backupsDir)) {
-    if (latest === null || parsed.time.getTime() > latest.getTime()) latest = parsed.time;
+export function latestBackupFile(backupsDir: string): { fileName: string; time: number } | null {
+  let latest: { fileName: string; time: number } | null = null;
+  for (const { fileName, parsed } of collectParsedBackups(backupsDir)) {
+    const time = parsed.time.getTime();
+    if (latest === null || time > latest.time) latest = { fileName, time };
   }
   return latest;
+}
+
+function latestBackupTime(backupsDir: string): Date | null {
+  const latest = latestBackupFile(backupsDir);
+  return latest === null ? null : new Date(latest.time);
 }
 
 export function hasFileChangesSince(project: ProjectContext, since: Date): boolean {
@@ -514,15 +528,8 @@ export function writeProjectFilesFromBackup(
     replaced.push(DATA_DB_FILE_NAME);
     for (const name of PROJECT_EXPORT_OPTIONAL_FILE_NAMES) {
       const bytes = entries[name];
-      if (bytes !== undefined) {
-        writeBytesAtomic(join(dir, name), bytes);
-      } else {
-        try {
-          unlinkSync(join(dir, name));
-        } catch (err) {
-          if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-        }
-      }
+      if (bytes !== undefined) writeBytesAtomic(join(dir, name), bytes);
+      else unlinkIfExists(join(dir, name));
       replaced.push(name);
     }
   } catch (err) {
@@ -549,13 +556,7 @@ export function overwriteProjectFiles(
   const dbPath = join(project.root, DATA_DB_FILE_NAME);
   closeDatabase(project.db);
   try {
-    for (const suffix of ["-wal", "-shm"]) {
-      try {
-        unlinkSync(`${dbPath}${suffix}`);
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-      }
-    }
+    for (const suffix of ["-wal", "-shm"]) unlinkIfExists(`${dbPath}${suffix}`);
     writeProjectFilesFromBackup(project.root, entries, {
       keepId: project.config.id,
       ...(opts.name !== undefined ? { name: opts.name } : {}),

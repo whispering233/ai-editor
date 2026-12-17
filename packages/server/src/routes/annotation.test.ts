@@ -1,12 +1,8 @@
 import { describe, expect, it } from "vitest";
-import {
-  insertAnnotation,
-  listAnnotationsByChapter,
-  writeOutlineFile,
-} from "@whispering233/ai-editor-db";
+import { insertAnnotation, listAnnotationsByChapter, writeOutlineFile } from "@whispering233/ai-editor-db";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { getCurrentProject, setCurrentProject } from "../project-context.js";
-import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, outlineSeed, projectCycle } from "../test-support/index.js";
+import { api, apiRequest, createTestApp, createTestBook, outlineSeed, projectCycle } from "../test-support/index.js";
 import { annotationRoutes } from "./annotation.js";
 
 const T0 = "2026-12-01T10:00:00Z";
@@ -46,8 +42,7 @@ describe("GET /api/v1/annotation", () => {
     insertAnnotation(db, { chapterId: "ch-1", quote: "同一句", body: "甲", now: T0 });
     insertAnnotation(db, { chapterId: "ch-1", quote: "同一句", body: "乙", now: T0 });
 
-    const res = await app.request("/api/v1/annotation?chapter_id=ch-1", { headers: HOST_HEADERS });
-    const body = (await res.json()) as { data: { items: unknown[] } };
+    const body = await api(app).get<{ items: unknown[] }>("/api/v1/annotation?chapter_id=ch-1");
     expect(body.data.items).toHaveLength(2);
   });
 
@@ -58,9 +53,8 @@ describe("GET /api/v1/annotation", () => {
     const b = insertAnnotation(db, { chapterId: "ch-1", quote: "乙", body: "2", now: "2026-12-01T10:00:01Z" });
     db.prepare("UPDATE annotation_records SET status = 'resolved', updated_at = ? WHERE id = ?").run("2026-12-01T10:00:04Z", b.id);
 
-    const res = await app.request("/api/v1/annotation?chapter_id=ch-1", { headers: HOST_HEADERS });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { data: { items: { id: string; kind: string }[]; counts: Record<string, number> } };
+    const body = await api(app).get<{ items: { id: string; kind: string }[]; counts: Record<string, number> }>("/api/v1/annotation?chapter_id=ch-1");
+    expect(body.status).toBe(200);
     expect(body.data.items.find((item) => item.id === a.id)?.kind).toBe("dialogue");
     expect(body.data.items.find((item) => item.id === b.id)?.kind).toBe("general");
     expect(body.data.counts).toEqual({ open: 1, resolved: 1, dismissed: 0 });
@@ -69,22 +63,22 @@ describe("GET /api/v1/annotation", () => {
   it("章不存在 ⇒ 404 OUTLINE_NODE_NOT_FOUND；卷 / 场 ⇒ 400 VALIDATION_ERROR", async () => {
     openProject();
 
-    const missing = await app.request("/api/v1/annotation?chapter_id=ch-nope", { headers: HOST_HEADERS });
+    const missing = await api(app).get("/api/v1/annotation?chapter_id=ch-nope");
     expect(missing.status).toBe(404);
-    expect(((await missing.json()) as { error: { code: string } }).error.code).toBe("OUTLINE_NODE_NOT_FOUND");
+    expect(((missing) as { error: { code: string } }).error.code).toBe("OUTLINE_NODE_NOT_FOUND");
 
     for (const id of ["vol-1", "sc-1"]) {
-      const res = await app.request(`/api/v1/annotation?chapter_id=${id}`, { headers: HOST_HEADERS });
+      const res = await api(app).get(`/api/v1/annotation?chapter_id=${id}`);
       expect(res.status).toBe(400);
-      expect(((await res.json()) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+      expect(((res) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
     }
   });
 
   it("没有打开的项目 ⇒ 409 NO_PROJECT_OPEN", async () => {
     setCurrentProject(null);
-    const res = await app.request("/api/v1/annotation?chapter_id=ch-1", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/annotation?chapter_id=ch-1");
     expect(res.status).toBe(409);
-    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("NO_PROJECT_OPEN");
+    expect(((res) as { error: { code: string } }).error.code).toBe("NO_PROJECT_OPEN");
   });
 
   it("缺 chapter_id ⇒ 400；章软删 ⇒ 200 + 空列表（写作页持过期 id 时降级而非报错）", async () => {
@@ -92,12 +86,12 @@ describe("GET /api/v1/annotation", () => {
     const db = getCurrentProject()!.db;
     insertAnnotation(db, { chapterId: "ch-1", quote: "旧句", body: "历史批注", now: T0 });
 
-    const noQuery = await app.request("/api/v1/annotation", { headers: HOST_HEADERS });
+    const noQuery = await api(app).get("/api/v1/annotation");
     expect(noQuery.status).toBe(400);
 
-    const res = await app.request("/api/v1/annotation?chapter_id=ch-1", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/annotation?chapter_id=ch-1");
     expect(res.status).toBe(200);
-    expect(((await res.json()) as { data: { items: unknown[] } }).data.items).toEqual([]);
+    expect(((res) as { data: { items: unknown[] } }).data.items).toEqual([]);
   });
 });
 
@@ -107,21 +101,19 @@ describe("PATCH /api/v1/annotation/:id", () => {
     const db = getCurrentProject()!.db;
     const row = insertAnnotation(db, { chapterId: "ch-1", quote: "甲", body: "问题", now: T0 });
 
-    const resolved = await app.request(`/api/v1/annotation/${row.id}`, apiRequest("PATCH", { status: "resolved" }));
-    expect(resolved.status).toBe(200);
-    const first = (await resolved.json()) as { data: { status: string; updatedAt: string } };
+    const first = await api(app).patch<{ status: string; updatedAt: string }>(`/api/v1/annotation/${row.id}`, { status: "resolved" });
+    expect(first.status).toBe(200);
     expect(first.data.status).toBe("resolved");
     expect(first.data.updatedAt >= T0).toBe(true);
 
-    const again = await app.request(`/api/v1/annotation/${row.id}`, apiRequest("PATCH", { status: "resolved" }));
-    expect(again.status).toBe(200);
-    const second = (await again.json()) as { data: { updatedAt: string } };
+    const second = await api(app).patch<{ updatedAt: string }>(`/api/v1/annotation/${row.id}`, { status: "resolved" });
+    expect(second.status).toBe(200);
     expect(second.data.updatedAt >= first.data.updatedAt).toBe(true);
 
     for (const status of ["dismissed", "open"]) {
-      const res = await app.request(`/api/v1/annotation/${row.id}`, apiRequest("PATCH", { status }));
+      const res = await api(app).patch(`/api/v1/annotation/${row.id}`, { status });
       expect(res.status).toBe(200);
-      expect(((await res.json()) as { data: { status: string } }).data.status).toBe(status);
+      expect(((res) as { data: { status: string } }).data.status).toBe(status);
     }
     expect(listAnnotationsByChapter(db, "ch-1")[0]?.status).toBe("open");
   });
@@ -145,9 +137,9 @@ describe("PATCH /api/v1/annotation/:id", () => {
     const row = insertAnnotation(db, { chapterId: "ch-1", quote: "甲", body: "问题", now: T0 });
     writeOutlineFile(getCurrentProject()!.root, outline(true));
 
-    const res = await app.request(`/api/v1/annotation/${row.id}`, apiRequest("PATCH", { status: "resolved" }));
+    const res = await api(app).patch(`/api/v1/annotation/${row.id}`, { status: "resolved" });
     expect(res.status).toBe(404);
-    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("ANNOTATION_NOT_FOUND");
+    expect(((res) as { error: { code: string } }).error.code).toBe("ANNOTATION_NOT_FOUND");
     const rows = listAnnotationsByChapter(db, "ch-1");
     expect(rows).toHaveLength(1);
     expect(rows[0]?.status).toBe("open");
@@ -160,14 +152,14 @@ describe("DELETE /api/v1/annotation/:id", () => {
     const db = getCurrentProject()!.db;
     const row = insertAnnotation(db, { chapterId: "ch-1", quote: "甲", body: "问题", now: T0 });
 
-    const first = await app.request(`/api/v1/annotation/${row.id}`, apiRequest("DELETE"));
+    const first = await api(app).delete(`/api/v1/annotation/${row.id}`);
     expect(first.status).toBe(200);
-    expect(((await first.json()) as { data: { deleted: boolean } }).data.deleted).toBe(true);
+    expect(((first) as { data: { deleted: boolean } }).data.deleted).toBe(true);
     expect(listAnnotationsByChapter(db, "ch-1")).toHaveLength(0);
 
-    const second = await app.request(`/api/v1/annotation/${row.id}`, apiRequest("DELETE"));
+    const second = await api(app).delete(`/api/v1/annotation/${row.id}`);
     expect(second.status).toBe(404);
-    expect(((await second.json()) as { error: { code: string } }).error.code).toBe("ANNOTATION_NOT_FOUND");
+    expect(((second) as { error: { code: string } }).error.code).toBe("ANNOTATION_NOT_FOUND");
   });
 
   it("章软删后 DELETE ⇒ 404，行保留（等 purge）", async () => {
@@ -176,7 +168,7 @@ describe("DELETE /api/v1/annotation/:id", () => {
     const row = insertAnnotation(db, { chapterId: "ch-1", quote: "甲", body: "问题", now: T0 });
     writeOutlineFile(getCurrentProject()!.root, outline(true));
 
-    const res = await app.request(`/api/v1/annotation/${row.id}`, apiRequest("DELETE"));
+    const res = await api(app).delete(`/api/v1/annotation/${row.id}`);
     expect(res.status).toBe(404);
     expect(listAnnotationsByChapter(db, "ch-1")).toHaveLength(1);
   });

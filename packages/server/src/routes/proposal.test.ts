@@ -9,7 +9,6 @@ import {
   getEntity,
   getRelation,
   readOutlineFile,
-  SCHEMA_VERSION,
   softDeleteEntity,
   updateEntity,
   updateOutlineNodeInfo,
@@ -19,7 +18,7 @@ import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { defaultProposalStore } from "@whispering233/ai-editor-agent";
 import { buildProposal, buildProposeMoveNode, buildProposeOutlineNode, buildProposeUpdateOutlineNode, refEntity, refOutlineNode, refRelation, type Proposal } from "@whispering233/ai-editor-tools";
 import { getCurrentProject } from "../project-context.js";
-import { createTestApp, createTestBook, HOST_HEADERS, projectCycle, standardOutline } from "../test-support/index.js";
+import { createTestApp, createTestBook, HOST_HEADERS, outlineSeed, projectCycle, standardOutline } from "../test-support/index.js";
 import { proposalRoutes } from "./proposal.js";
 
 const cycle = projectCycle();
@@ -29,55 +28,30 @@ function postRequest(): RequestInit {
   return { method: "POST", headers: HOST_HEADERS };
 }
 
+const T0 = "2026-08-01T10:00:00Z";
+
 function softDeletedChapterOutline(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: "2026-08-01T10:00:00Z",
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: "2026-08-01T10:00:00Z",
-            deleted: true,
-            deleted_at: "2026-08-01T12:00:00Z",
-            children: [
-              {
-                id: "sc-1",
-                type: "scene",
-                title: "场景一",
-                updated_at: "2026-08-01T10:00:00Z",
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  };
+  return outlineSeed(T0, [
+    {
+      id: "vol-1",
+      type: "volume",
+      title: "第一卷",
+      children: [
+        {
+          id: "ch-1",
+          type: "chapter",
+          title: "第一章",
+          deleted: true,
+          deletedAt: "2026-08-01T12:00:00Z",
+          children: [{ id: "sc-1", type: "scene", title: "场景一" }],
+        },
+      ],
+    },
+  ]);
 }
 
 function removedChapterOutline(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: "2026-08-01T10:00:00Z",
-        children: [],
-      },
-    ],
-  };
+  return outlineSeed(T0, [{ id: "vol-1", type: "volume", title: "第一卷", children: [] }]);
 }
 
 function seed(): { app: Hono; charId: string; relId: string } {

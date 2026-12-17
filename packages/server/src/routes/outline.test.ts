@@ -5,7 +5,7 @@ import type { Hono } from "hono";
 import { insertAnnotation, listAnnotationsByChapter, SCHEMA_VERSION, readOutlineFile, upsertDocument, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { MAX_NODE_SUMMARY_CHARS } from "@whispering233/ai-editor-shared";
 import { getCurrentProject } from "../project-context.js";
-import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
+import { api, apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { outlineRoutes } from "./outline.js";
 import { trashRoutes } from "./trash.js";
@@ -26,29 +26,29 @@ describe("POST /outline 创建（严格三层）", () => {
   it("三层合法创建：volume 挂 root → chapter 挂 volume → scene 挂 chapter，201 + 字段正确", async () => {
     await openProject();
 
-    const volRes = await app.request("/api/v1/outline", apiRequest("POST", { type: "volume", title: "第一卷", parent_id: "root" }));
+    const volRes = await api(app).post("/api/v1/outline", { type: "volume", title: "第一卷", parent_id: "root" });
     expect(volRes.status).toBe(201);
-    const vol = (await volRes.json()).data;
+    const vol = (volRes).data;
     expect(vol.id).toMatch(/^vol-/);
     expect(vol.parentId).toBe("root");
 
-    const chRes = await app.request("/api/v1/outline", apiRequest("POST", { type: "chapter", title: "第一章", parent_id: vol.id }));
+    const chRes = await api(app).post("/api/v1/outline", { type: "chapter", title: "第一章", parent_id: vol.id });
     expect(chRes.status).toBe(201);
-    const ch = (await chRes.json()).data;
+    const ch = (chRes).data;
     expect(ch.id).toMatch(/^ch-/);
 
-    const scRes = await app.request("/api/v1/outline", apiRequest("POST", { type: "scene", title: "场景一", parent_id: ch.id, summary: "描述" }));
+    const scRes = await api(app).post("/api/v1/outline", { type: "scene", title: "场景一", parent_id: ch.id, summary: "描述" });
     expect(scRes.status).toBe(201);
-    expect((await scRes.json()).data.id).toMatch(/^sc-/);
+    expect((scRes).data.id).toMatch(/^sc-/);
   });
 
   it("scene 挂 volume → 400 VALIDATION_ERROR（严格三层）", async () => {
     await openProject();
     const vol = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "volume", title: "卷", parent_id: "root" }))).json()).data;
 
-    const res = await app.request("/api/v1/outline", apiRequest("POST", { type: "scene", title: "x", parent_id: vol.id }));
+    const res = await api(app).post("/api/v1/outline", { type: "scene", title: "x", parent_id: vol.id });
     expect(res.status).toBe(400);
-    expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
+    expect((res).error.code).toBe("VALIDATION_ERROR");
   });
 
   it.each([
@@ -72,12 +72,11 @@ describe("GET /outline 整树", () => {
 
   it("返回 camelCase 树（schemaVersion/updatedAt），严格三层结构", async () => {
     await seedTree(app);
-    const res = await app.request("/api/v1/outline", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/outline");
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.data.id).toBe("root");
-    expect(body.data.schemaVersion).toBe(SCHEMA_VERSION);
-    const vol = body.data.children[0];
+expect(res.data.id).toBe("root");
+    expect(res.data.schemaVersion).toBe(SCHEMA_VERSION);
+    const vol = res.data.children[0];
     expect(vol.type).toBe("volume");
     expect(vol.updatedAt).toBeTruthy();
     expect(vol.children[0].type).toBe("chapter");
@@ -86,11 +85,11 @@ describe("GET /outline 整树", () => {
 
   it("软删节点默认过滤：卷软删后整棵子树不出现在常规查询", async () => {
     const { vol } = await seedTree(app);
-    const delRes = await app.request(`/api/v1/outline/${vol}`, { method: "DELETE", headers: HOST_HEADERS });
+    const delRes = await api(app).delete(`/api/v1/outline/${vol}`);
     expect(delRes.status).toBe(200);
 
-    const res = await app.request("/api/v1/outline", { headers: HOST_HEADERS });
-    expect((await res.json()).data.children).toEqual([]);
+    const res = await api(app).get("/api/v1/outline");
+    expect((res).data.children).toEqual([]);
   });
 
   it("存量根级章：整树 type 正确（server 侧映射规避 shared 硬编码，冒烟发现）", async () => {
@@ -105,9 +104,8 @@ describe("GET /outline 整树", () => {
     });
     writeOutlineFile(dir, tree);
 
-    const res = await app.request("/api/v1/outline", { headers: HOST_HEADERS });
-    const body = await res.json();
-    const rootChild = body.data.children[0];
+    const res = await api(app).get("/api/v1/outline");
+const rootChild = res.data.children[0];
     expect(rootChild.type).toBe("chapter");
     expect(rootChild.title).toBe("直挂章");
     expect(rootChild.children[0].type).toBe("scene");
@@ -123,12 +121,11 @@ describe("GET /outline 整树", () => {
       "INSERT INTO relation_records (id, source_type, source_id, target_type, target_id, relation_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     ).run("rel-1", "character", "char-1", "outline_node", vol, "appears_in", T0, T0);
 
-    const res = await app.request("/api/v1/outline?with_metadata=true", { headers: HOST_HEADERS });
-    const body = await res.json();
-    const volNode = body.data.children[0];
+    const res = await api(app).get("/api/v1/outline?with_metadata=true");
+const volNode = res.data.children[0];
     expect(volNode.metadata).toEqual({ hookCount: 0, charCount: 1, deltaCount: 1 });
-    const res2 = await app.request("/api/v1/outline", { headers: HOST_HEADERS });
-    expect((await res2.json()).data.children[0].metadata).toBeUndefined();
+    const res2 = await api(app).get("/api/v1/outline");
+    expect((res2).data.children[0].metadata).toBeUndefined();
   });
 
   it("with_metadata=true：章 textLength = 正文投影长度（无文档 = 0；仅章节点有该字段）", async () => {
@@ -172,9 +169,9 @@ describe("更新/移动/路径", () => {
     await openProject();
     const vol = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "volume", title: "旧名", parent_id: "root" }))).json()).data;
 
-    const res = await app.request(`/api/v1/outline/${vol.id}`, apiRequest("PUT", { title: "新名", summary: "描述" }));
+    const res = await api(app).put(`/api/v1/outline/${vol.id}`, { title: "新名", summary: "描述" });
     expect(res.status).toBe(200);
-    expect((await res.json()).data).toEqual({ updated: true });
+    expect((res).data).toEqual({ updated: true });
 
     const tree = (await (await app.request("/api/v1/outline", { headers: HOST_HEADERS })).json()).data;
     expect(tree.children[0].title).toBe("新名");
@@ -185,14 +182,13 @@ describe("更新/移动/路径", () => {
     const atLimit = "字".repeat(MAX_NODE_SUMMARY_CHARS);
     const body = (summary: string) => ({ type: "volume", title: "卷", parent_id: "root", summary });
 
-    const okRes = await app.request("/api/v1/outline", apiRequest("POST", body(atLimit)));
+    const okRes = await api(app).post("/api/v1/outline", body(atLimit));
     expect(okRes.status).toBe(201);
 
-    const badRes = await app.request("/api/v1/outline", apiRequest("POST", body(atLimit + "字")));
+    const badRes = await api(app).post("/api/v1/outline", body(atLimit + "字"));
     expect(badRes.status).toBe(400);
-    const err = await badRes.json();
-    expect(err.error.code).toBe("VALIDATION_ERROR");
-    expect(err.error.fields).toContain("summary");
+expect(badRes.error.code).toBe("VALIDATION_ERROR");
+    expect(badRes.error.fields).toContain("summary");
   });
 
   it("PUT summary 超上限 → 400；历史超长摘要可读，只改标题仍 200", async () => {
@@ -200,26 +196,24 @@ describe("更新/移动/路径", () => {
     const vol = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "volume", title: "卷", parent_id: "root" }))).json()).data;
     const atLimit = "字".repeat(MAX_NODE_SUMMARY_CHARS);
 
-    const okRes = await app.request(`/api/v1/outline/${vol.id}`, apiRequest("PUT", { summary: atLimit }));
+    const okRes = await api(app).put(`/api/v1/outline/${vol.id}`, { summary: atLimit });
     expect(okRes.status).toBe(200);
 
-    const badRes = await app.request(`/api/v1/outline/${vol.id}`, apiRequest("PUT", { summary: atLimit + "字" }));
+    const badRes = await api(app).put(`/api/v1/outline/${vol.id}`, { summary: atLimit + "字" });
     expect(badRes.status).toBe(400);
-    const err = await badRes.json();
-    expect(err.error.code).toBe("VALIDATION_ERROR");
-    expect(err.error.fields).toContain("summary");
+expect(badRes.error.code).toBe("VALIDATION_ERROR");
+    expect(badRes.error.fields).toContain("summary");
 
     const dir = getCurrentProject()!.root;
     const tree = readOutlineFile(dir);
     tree.children[0]!.summary = "旧".repeat(MAX_NODE_SUMMARY_CHARS + 100);
     writeOutlineFile(dir, tree);
 
-    const getRes = await app.request("/api/v1/outline", { headers: HOST_HEADERS });
+    const getRes = await api(app).get("/api/v1/outline");
     expect(getRes.status).toBe(200);
-    const getBody = await getRes.json();
-    expect(getBody.data.children[0].summary.length).toBeGreaterThan(MAX_NODE_SUMMARY_CHARS);
+expect(getRes.data.children[0].summary.length).toBeGreaterThan(MAX_NODE_SUMMARY_CHARS);
 
-    const titleRes = await app.request(`/api/v1/outline/${vol.id}`, apiRequest("PUT", { title: "只改标题" }));
+    const titleRes = await api(app).put(`/api/v1/outline/${vol.id}`, { title: "只改标题" });
     expect(titleRes.status).toBe(200);
   });
 
@@ -236,12 +230,12 @@ describe("更新/移动/路径", () => {
     const v2 = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "volume", title: "卷二", parent_id: "root" }))).json()).data;
     const ch = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "chapter", title: "章", parent_id: v1.id }))).json()).data;
 
-    const res = await app.request(`/api/v1/outline/${ch.id}/move`, apiRequest("PUT", { parent_id: v2.id, order: 0 }));
+    const res = await api(app).put(`/api/v1/outline/${ch.id}/move`, { parent_id: v2.id, order: 0 });
     expect(res.status).toBe(200);
-    expect((await res.json()).data).toEqual({ moved: true, previousParentId: v1.id, newParentId: v2.id });
+    expect((res).data).toEqual({ moved: true, previousParentId: v1.id, newParentId: v2.id });
 
     const sc = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "scene", title: "场景", parent_id: ch.id }))).json()).data;
-    const bad = await app.request(`/api/v1/outline/${sc.id}/move`, apiRequest("PUT", { parent_id: v1.id, order: 0 }));
+    const bad = await api(app).put(`/api/v1/outline/${sc.id}/move`, { parent_id: v1.id, order: 0 });
     expect(bad.status).toBe(400);
   });
 
@@ -294,15 +288,15 @@ describe("软删与回收站", () => {
     const ch = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "chapter", title: "章", parent_id: vol.id }))).json()).data;
     const sc = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "scene", title: "场景", parent_id: ch.id }))).json()).data;
 
-    const res = await app.request(`/api/v1/outline/${vol.id}`, { method: "DELETE", headers: HOST_HEADERS });
+    const res = await api(app).delete(`/api/v1/outline/${vol.id}`);
     expect(res.status).toBe(200);
-    expect((await res.json()).data).toEqual({
+    expect((res).data).toEqual({
       deleted: true,
       cascaded: { children: 2, relations: 0, deltas: 0 },
     });
 
-    const trash = await app.request("/api/v1/trash", { headers: HOST_HEADERS });
-    const nodes = (await trash.json()).data.nodes;
+    const trash = await api(app).get("/api/v1/trash");
+    const nodes = (trash).data.nodes;
     expect(nodes.map((n: { id: string }) => n.id).sort()).toEqual([vol.id, ch.id, sc.id].sort());
     expect(nodes[0].deletedAt).toBeTruthy();
   });
@@ -312,13 +306,13 @@ describe("软删与回收站", () => {
     seedNodeRecords([vol, ch, sc, ch2]);
 
     await app.request(`/api/v1/outline/${sc}`, { method: "DELETE", headers: HOST_HEADERS });
-    const scRestore = await app.request(`/api/v1/trash/outline/${sc}/restore`, { method: "POST", headers: HOST_HEADERS });
-    expect((await scRestore.json()).data).toMatchObject({ restoredRelations: 1, restoredDeltas: 1 });
+    const scRestore = await api(app).post(`/api/v1/trash/outline/${sc}/restore`);
+    expect((scRestore).data).toMatchObject({ restoredRelations: 1, restoredDeltas: 1 });
     expect(softDeleteFlags([sc])[sc]).toEqual({ relation: null, delta: null });
 
     await app.request(`/api/v1/outline/${vol}`, { method: "DELETE", headers: HOST_HEADERS });
-    const volRestore = await app.request(`/api/v1/trash/outline/${vol}/restore`, { method: "POST", headers: HOST_HEADERS });
-    expect((await volRestore.json()).data).toMatchObject({ restoredRelations: 4, restoredDeltas: 4 });
+    const volRestore = await api(app).post(`/api/v1/trash/outline/${vol}/restore`);
+    expect((volRestore).data).toMatchObject({ restoredRelations: 4, restoredDeltas: 4 });
     for (const flags of Object.values(softDeleteFlags([vol, ch, sc, ch2]))) {
       expect(flags).toEqual({ relation: null, delta: null });
     }
@@ -330,13 +324,13 @@ describe("软删与回收站", () => {
     const ch = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "chapter", title: "章", parent_id: vol.id }))).json()).data;
     await app.request(`/api/v1/outline/${vol.id}`, { method: "DELETE", headers: HOST_HEADERS });
 
-    const early = await app.request(`/api/v1/trash/outline/${ch.id}/restore`, { method: "POST", headers: HOST_HEADERS });
+    const early = await api(app).post(`/api/v1/trash/outline/${ch.id}/restore`);
     expect(early.status).toBe(409);
-    expect((await early.json()).error.code).toBe("OUTLINE_ANCESTOR_DELETED");
+    expect((early).error.code).toBe("OUTLINE_ANCESTOR_DELETED");
 
-    const restoreRes = await app.request(`/api/v1/trash/outline/${vol.id}/restore`, { method: "POST", headers: HOST_HEADERS });
+    const restoreRes = await api(app).post(`/api/v1/trash/outline/${vol.id}/restore`);
     expect(restoreRes.status).toBe(200);
-    expect((await restoreRes.json()).data).toEqual({
+    expect((restoreRes).data).toEqual({
       restored: true, restoredChildren: 1, restoredRelations: 0, restoredDeltas: 0,
     });
     const tree = (await (await app.request("/api/v1/outline", { headers: HOST_HEADERS })).json()).data;
@@ -347,17 +341,17 @@ describe("软删与回收站", () => {
     await openProject();
     const vol = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "volume", title: "卷", parent_id: "root" }))).json()).data;
 
-    const bad = await app.request(`/api/v1/trash/outline/${vol.id}`, { method: "DELETE", headers: HOST_HEADERS });
+    const bad = await api(app).delete(`/api/v1/trash/outline/${vol.id}`);
     expect(bad.status).toBe(400);
-    expect((await bad.json()).error.code).toBe("VALIDATION_ERROR");
+    expect((bad).error.code).toBe("VALIDATION_ERROR");
 
     await app.request(`/api/v1/outline/${vol.id}`, { method: "DELETE", headers: HOST_HEADERS });
-    const purgeRes = await app.request(`/api/v1/trash/outline/${vol.id}`, { method: "DELETE", headers: HOST_HEADERS });
+    const purgeRes = await api(app).delete(`/api/v1/trash/outline/${vol.id}`);
     expect(purgeRes.status).toBe(200);
-    expect((await purgeRes.json()).data).toEqual({ purged: true });
+    expect((purgeRes).data).toEqual({ purged: true });
 
-    const trash = await app.request("/api/v1/trash", { headers: HOST_HEADERS });
-    expect((await trash.json()).data.nodes).toEqual([]);
+    const trash = await api(app).get("/api/v1/trash");
+    expect((trash).data.nodes).toEqual([]);
     const tree = (await (await app.request("/api/v1/outline", { headers: HOST_HEADERS })).json()).data;
     expect(tree.children).toEqual([]);
   });
@@ -370,17 +364,17 @@ describe("软删与回收站", () => {
     const row = insertAnnotation(project.db, { chapterId: ch.id, quote: "原句在这里", body: "意见", now: "2026-12-01T10:00:00Z" });
 
     await app.request(`/api/v1/outline/${ch.id}`, { method: "DELETE", headers: HOST_HEADERS });
-    const listAfterSoftDelete = await app.request(`/api/v1/annotation?chapter_id=${ch.id}`, { headers: HOST_HEADERS });
+    const listAfterSoftDelete = await api(app).get(`/api/v1/annotation?chapter_id=${ch.id}`);
     expect(listAfterSoftDelete.status).toBe(200);
-    expect((await listAfterSoftDelete.json()).data.items).toEqual([]);
+    expect((listAfterSoftDelete).data.items).toEqual([]);
     expect(listAnnotationsByChapter(project.db, ch.id)).toHaveLength(1);
 
     await app.request(`/api/v1/trash/outline/${ch.id}/restore`, { method: "POST", headers: HOST_HEADERS });
-    const listAfterRestore = await app.request(`/api/v1/annotation?chapter_id=${ch.id}`, { headers: HOST_HEADERS });
-    expect((await listAfterRestore.json()).data.items.map((item: { id: string }) => item.id)).toEqual([row.id]);
+    const listAfterRestore = await api(app).get(`/api/v1/annotation?chapter_id=${ch.id}`);
+    expect((listAfterRestore).data.items.map((item: { id: string }) => item.id)).toEqual([row.id]);
 
     await app.request(`/api/v1/outline/${ch.id}`, { method: "DELETE", headers: HOST_HEADERS });
-    const purge = await app.request(`/api/v1/trash/outline/${ch.id}`, { method: "DELETE", headers: HOST_HEADERS });
+    const purge = await api(app).delete(`/api/v1/trash/outline/${ch.id}`);
     expect(purge.status).toBe(200);
     expect(listAnnotationsByChapter(project.db, ch.id)).toEqual([]);
   });
@@ -422,10 +416,9 @@ describe("节点 data", () => {
     expect(ch).toMatch(/^ch-/);
     expect(sc).toMatch(/^sc-/);
 
-    const res = await app.request("/api/v1/outline", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/outline");
     expect(res.status).toBe(200);
-    const body = await res.json();
-    const tree = body.data;
+const tree = res.data;
     expect(tree.children[0].data).toEqual({ climax_scene: "sc-12", inciting_scene: "sc-3" });
     expect(tree.children[0].children[0].data).toEqual({ reversal: "张三决定叛出师门", climax_scene: "sc-5" });
     expect(tree.children[0].children[0].children[0].data).toEqual({
@@ -447,17 +440,17 @@ describe("节点 data", () => {
     expect(badScene.status).toBe(400);
     expect((await badScene.json()).error.code).toBe("VALIDATION_ERROR");
 
-    const badVol = await app.request("/api/v1/outline", apiRequest("POST", { type: "volume", title: "卷2", parent_id: "root", data: { inciting_scene: 42 } }));
+    const badVol = await api(app).post("/api/v1/outline", { type: "volume", title: "卷2", parent_id: "root", data: { inciting_scene: 42 } });
     expect(badVol.status).toBe(400);
-    expect((await badVol.json()).error.code).toBe("VALIDATION_ERROR");
+    expect((badVol).error.code).toBe("VALIDATION_ERROR");
   });
 
   it("PUT data 部分合并成功：GET 验证未传字段保留；data 变更刷新 updatedAt", async () => {
     const { vol } = await seedWithSceneData(app);
 
-    const res = await app.request(`/api/v1/outline/${vol}`, apiRequest("PUT", { data: { climax_scene: "sc-99" } }));
+    const res = await api(app).put(`/api/v1/outline/${vol}`, { data: { climax_scene: "sc-99" } });
     expect(res.status).toBe(200);
-    expect((await res.json()).data).toEqual({ updated: true });
+    expect((res).data).toEqual({ updated: true });
 
     const tree = (await (await app.request("/api/v1/outline", { headers: HOST_HEADERS })).json()).data;
     expect(tree.children[0].data).toEqual({ climax_scene: "sc-99", inciting_scene: "sc-3" });
@@ -471,23 +464,22 @@ describe("节点 data", () => {
     await openProject();
     await app.request("/api/v1/outline", apiRequest("POST", { type: "volume", title: "卷", parent_id: "root" }));
 
-    const res = await app.request("/api/v1/outline", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/outline");
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect("data" in body.data.children[0]).toBe(false);
+expect("data" in res.data.children[0]).toBe(false);
   });
 
   it("PUT data 非法 → 400 VALIDATION_ERROR（按节点实际层级校验）；节点不存在 + data → 404", async () => {
     await openProject();
     const vol = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "volume", title: "卷", parent_id: "root" }))).json()).data;
 
-    const bad2 = await app.request(`/api/v1/outline/${vol.id}`, apiRequest("PUT", { data: { inciting_scene: 42 } }));
+    const bad2 = await api(app).put(`/api/v1/outline/${vol.id}`, { data: { inciting_scene: 42 } });
     expect(bad2.status).toBe(400);
-    expect((await bad2.json()).error.code).toBe("VALIDATION_ERROR");
+    expect((bad2).error.code).toBe("VALIDATION_ERROR");
 
-    const nf = await app.request("/api/v1/outline/sc-999", apiRequest("PUT", { data: { goal: "x" } }));
+    const nf = await api(app).put("/api/v1/outline/sc-999", { data: { goal: "x" } });
     expect(nf.status).toBe(404);
-    expect((await nf.json()).error.code).toBe("OUTLINE_NODE_NOT_FOUND");
+    expect((nf).error.code).toBe("OUTLINE_NODE_NOT_FOUND");
   });
 });
 
@@ -510,7 +502,7 @@ describe("跨存储写序", () => {
     const { volId, dir } = await seedVolWithRelation(app, "rel-w1");
     blockOutlineWrite(dir);
 
-    const res = await app.request(`/api/v1/outline/${volId}`, { method: "DELETE", headers: HOST_HEADERS });
+    const res = await api(app).delete(`/api/v1/outline/${volId}`);
     expect(res.status).toBe(500);
 
     const rel = getCurrentProject()!.db
@@ -527,14 +519,14 @@ describe("跨存储写序", () => {
 
     const ch = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "chapter", title: "章", parent_id: volId }))).json()).data;
     await app.request(`/api/v1/outline/${volId}`, { method: "DELETE", headers: HOST_HEADERS });
-    const early = await app.request(`/api/v1/trash/outline/${ch.id}/restore`, { method: "POST", headers: HOST_HEADERS });
+    const early = await api(app).post(`/api/v1/trash/outline/${ch.id}/restore`);
     expect(early.status).toBe(409);
     expect(
       (getCurrentProject()!.db.prepare("SELECT deleted_at FROM relation_records WHERE id = ?").get("rel-w2") as { deleted_at: string | null }).deleted_at,
     ).toBeTruthy();
 
     blockOutlineWrite(dir);
-    const res = await app.request(`/api/v1/trash/outline/${volId}/restore`, { method: "POST", headers: HOST_HEADERS });
+    const res = await api(app).post(`/api/v1/trash/outline/${volId}/restore`);
     expect(res.status).toBe(500);
     const rel = getCurrentProject()!.db
       .prepare("SELECT deleted_at FROM relation_records WHERE id = ?").get("rel-w2") as { deleted_at: string | null };
@@ -546,7 +538,7 @@ describe("跨存储写序", () => {
     await app.request(`/api/v1/outline/${volId}`, { method: "DELETE", headers: HOST_HEADERS });
 
     blockOutlineWrite(dir);
-    const res = await app.request(`/api/v1/trash/outline/${volId}`, { method: "DELETE", headers: HOST_HEADERS });
+    const res = await api(app).delete(`/api/v1/trash/outline/${volId}`);
     expect(res.status).toBe(500);
     const rel = getCurrentProject()!.db.prepare("SELECT id FROM relation_records WHERE id = ?").get("rel-w3");
     expect(rel).toBeUndefined();

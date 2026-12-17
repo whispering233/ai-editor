@@ -53,7 +53,7 @@ function findInChildren(nodes: readonly OutlineFileNode[], nodeId: string): Outl
   return undefined;
 }
 
-function nodeChildren(node: OutlineFileNode): readonly OutlineFileNode[] | undefined {
+function nodeChildren(node: OutlineFileTree | OutlineFileNode): readonly OutlineFileNode[] | undefined {
   return (node as { children?: readonly OutlineFileNode[] }).children;
 }
 
@@ -82,6 +82,40 @@ export function updateOutlineNode(
   Object.assign(node, patch);
   node.updated_at = updatedAt;
   return node;
+}
+
+export function outlineChildren(node: OutlineFileTree | OutlineFileNode): readonly OutlineFileNode[] {
+  return nodeChildren(node) ?? [];
+}
+
+export function walkOutline(tree: OutlineFileTree, visit: (node: OutlineFileNode, parentId: string) => void): void {
+  const walk = (nodes: readonly OutlineFileNode[], parentId: string): void => {
+    for (const node of nodes) {
+      visit(node, parentId);
+      walk(outlineChildren(node), node.id);
+    }
+  };
+  walk(tree.children, tree.id);
+}
+
+export function walkOutlineDescendants(node: OutlineFileNode, visit: (node: OutlineFileNode) => void): void {
+  for (const child of outlineChildren(node)) {
+    visit(child);
+    walkOutlineDescendants(child, visit);
+  }
+}
+
+export function collectNodeSubtreeIds(node: OutlineFileNode): string[] {
+  const ids = [node.id];
+  walkOutlineDescendants(node, (child) => ids.push(child.id));
+  return ids;
+}
+
+export function findDeletedAncestor(tree: OutlineFileTree, nodeId: string): string | undefined {
+  for (const ancestorId of getOutlinePathIds(tree, nodeId).slice(1, -1)) {
+    if (findOutlineNode(tree, ancestorId)?.deleted === true) return ancestorId;
+  }
+  return undefined;
 }
 
 export function getOutlinePathIds(tree: OutlineFileTree, nodeId: string): string[] {

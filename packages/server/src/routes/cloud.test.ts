@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Hono } from "hono";
 import { WEBDAV_WRITE_TEST_DIR, WEBDAV_WRITE_TEST_FILE, cloudRoutes } from "./cloud.js";
 import { initCloudState, readCloudFile, readWebdavConfig } from "../cloud/state.js";
-import { apiRequest, createTestApp, HOST_HEADERS, JSON_HEADERS, tempDirs } from "../test-support/index.js";
+import { api, createTestApp, HOST_HEADERS, JSON_HEADERS, tempDirs } from "../test-support/index.js";
 const PASSWORD = "app-password-秘密值";
 const PW_AS_VALID_DEVICE = "atqrrh2u3k8mp57p";
 
@@ -31,10 +31,9 @@ async function putConfig(body: Record<string, unknown>) {
 
 describe("GET /api/v1/cloud/status（配置段）", () => {
   it("未配置：configured=false、url/username 为 null、device 回缺省 hostname、projectId=null", async () => {
-    const res = await app.request("/api/v1/cloud/status", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/cloud/status");
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.data).toMatchObject({
+expect(res.data).toMatchObject({
       configured: false,
       url: null,
       username: null,
@@ -44,9 +43,9 @@ describe("GET /api/v1/cloud/status（配置段）", () => {
       local: null,
       state: "unconfigured",
     });
-    expect(typeof body.data.device).toBe("string");
-    expect(body.data.device.length).toBeGreaterThan(0);
-    expect(body.data.deviceConfigured).toBe(false);
+    expect(typeof res.data.device).toBe("string");
+    expect(res.data.device.length).toBeGreaterThan(0);
+    expect(res.data.deviceConfigured).toBe(false);
   });
 
   it("配置后回显三项中的 url/username + 设备名与开关；**响应文本不含 password**", async () => {
@@ -86,9 +85,9 @@ describe("PUT /api/v1/cloud/config", () => {
   it("空 body = 不修改（200）；坏 JSON → 400 VALIDATION_ERROR，且不落盘", async () => {
     await putConfig({ url: "https://dav.example.com/dav", username: "u", password: PASSWORD });
 
-    const empty = await app.request("/api/v1/cloud/config", { method: "PUT", headers: HOST_HEADERS });
+    const empty = await api(app).put("/api/v1/cloud/config");
     expect(empty.status).toBe(200);
-    expect((await empty.json()).data).toEqual({ saved: true });
+    expect((empty).data).toEqual({ saved: true });
     expect(readWebdavConfig()).toEqual({ url: "https://dav.example.com/dav", username: "u", password: PASSWORD });
 
     const bad = await app.request("/api/v1/cloud/config", { method: "PUT", headers: JSON_HEADERS, body: "{" });
@@ -190,31 +189,31 @@ describe("POST /api/v1/cloud/test", () => {
 
   it("URL 校验失败不回显原始输入（含 userinfo 串，卡 D）", async () => {
     for (const bad of ["ftp://u:pw@host/dav", "https://u:pw@", "不是 URL"]) {
-      const res = await app.request("/api/v1/cloud/config", apiRequest("PUT", { url: bad, username: "u", password: "pw" }));
+      const res = await api(app).put("/api/v1/cloud/config", { url: bad, username: "u", password: "pw" });
       expect(res.status).toBe(400);
-      const text = JSON.stringify(await res.json());
+      const text = JSON.stringify(res);
       expect(text).not.toContain("u:pw");
       expect(text).not.toContain("不是 URL");
     }
-    const res = await app.request("/api/v1/cloud/config", apiRequest("PUT", { url: "ftp://host/dav", username: "u", password: "pw" }));
+    const res = await api(app).put("/api/v1/cloud/config", { url: "ftp://host/dav", username: "u", password: "pw" });
     expect(res.status).toBe(400);
-    expect(JSON.stringify(await res.json())).toContain("ftp:");
+    expect(JSON.stringify(res)).toContain("ftp:");
   });
 
   it("未配置 → 409 CLOUD_NOT_CONFIGURED（不发起任何请求）", async () => {
     const spy = stubHealthy();
-    const res = await app.request("/api/v1/cloud/test", { method: "POST", headers: HOST_HEADERS });
+    const res = await api(app).post("/api/v1/cloud/test");
     expect(res.status).toBe(409);
-    expect((await res.json()).error.code).toBe("CLOUD_NOT_CONFIGURED");
+    expect((res).error.code).toBe("CLOUD_NOT_CONFIGURED");
     expect(spy).not.toHaveBeenCalled();
   });
 
   it("读 + 写探测通过 → 200 {connected:true, created:false}；写了临时文件又删掉", async () => {
     await putConfig({ url: "https://dav.example.com/dav/ai-editor", username: "u", password: "pw" });
     const spy = stubHealthy();
-    const res = await app.request("/api/v1/cloud/test", { method: "POST", headers: HOST_HEADERS });
+    const res = await api(app).post("/api/v1/cloud/test");
     expect(res.status).toBe(200);
-    expect((await res.json()).data).toEqual({
+    expect((res).data).toEqual({
       connected: true,
       baseUrl: "https://dav.example.com/dav/ai-editor",
       created: false,
@@ -240,8 +239,8 @@ expect(methods).toEqual(["PROPFIND", "DELETE", "MKCOL", "PUT", "DELETE", "DELETE
       return Promise.resolve(new Response(null, { status: 200 }));
     });
     vi.stubGlobal("fetch", spy);
-    const res = await app.request("/api/v1/cloud/test", { method: "POST", headers: HOST_HEADERS });
-    expect((await res.json()).data).toMatchObject({ connected: true, created: true });
+    const res = await api(app).post("/api/v1/cloud/test");
+    expect((res).data).toMatchObject({ connected: true, created: true });
     expect(spy.mock.calls.map((c) => String((c[1] as RequestInit).method))).toEqual([
       "PROPFIND",
       "MKCOL",
@@ -258,9 +257,8 @@ expect(methods).toEqual(["PROPFIND", "DELETE", "MKCOL", "PUT", "DELETE", "DELETE
   it("MKCOL 之后目录仍不存在（服务器敷衍式应答）→ 502 明确报「目录不存在且创建失败」（不再错位到 PUT 的 404）", async () => {
     await putConfig({ url: "https://dav.jianguoyun.com/dav/ai-editor", username: "u", password: "pw" });
     stubHealthy({ PROPFIND: new Response(null, { status: 404 }) });
-    const res = await app.request("/api/v1/cloud/test", { method: "POST", headers: HOST_HEADERS });
-    expect(res.status).toBe(502);
-    const body = (await res.json()) as { error: { code: string; message: string } };
+    const body = await api(app).post<{ error: { code: string; message: string } }>("/api/v1/cloud/test");
+    expect(body.status).toBe(502);
     expect(body.error.code).toBe("CLOUD_UNREACHABLE");
     expect(body.error.message).toContain("云盘目录不存在且创建失败");
     expect(body.error.message).toContain("dav.jianguoyun.com/dav");
@@ -269,8 +267,8 @@ expect(methods).toEqual(["PROPFIND", "DELETE", "MKCOL", "PUT", "DELETE", "DELETE
   it("探针写进工作子目录（坚果云根目录不可写文件），成功后连子目录一起清理", async () => {
     await putConfig({ url: "https://dav.jianguoyun.com/dav/ai-editor", username: "u", password: "pw" });
     const spy = stubHealthy();
-    const res = await app.request("/api/v1/cloud/test", { method: "POST", headers: HOST_HEADERS });
-    expect((await res.json()).data).toMatchObject({ connected: true });
+    const res = await api(app).post("/api/v1/cloud/test");
+    expect((res).data).toMatchObject({ connected: true });
     const calls = spy.mock.calls.map((c) => [String((c[1] as RequestInit).method), String(c[0])] as const);
     expect(calls.map(([m]) => m).slice(0, 6)).toEqual(["PROPFIND", "DELETE", "MKCOL", "PUT", "DELETE", "DELETE"]);
     expect(calls[2]?.[1]).toContain(".tmp-ai-editor-writetest-dir");
@@ -280,7 +278,7 @@ expect(methods).toEqual(["PROPFIND", "DELETE", "MKCOL", "PUT", "DELETE", "DELETE
   it("工作子目录建不出来（不支持 MKCOL）→ 探针退回根目录写法（老行为，不因探针失败而误报）", async () => {
     await putConfig({ url: "https://dav.example.com/dav/ai-editor", username: "u", password: "pw" });
     const spy = stubHealthy({ MKCOL: new Response("nope", { status: 403 }) });
-    const res = await app.request("/api/v1/cloud/test", { method: "POST", headers: HOST_HEADERS });
+    const res = await api(app).post("/api/v1/cloud/test");
     expect(res.status).toBe(200);
     const put = spy.mock.calls.find((c) => String((c[1] as RequestInit).method) === "PUT");
     expect(String(put?.[0])).not.toContain("writetest-dir/");
@@ -289,33 +287,32 @@ expect(methods).toEqual(["PROPFIND", "DELETE", "MKCOL", "PUT", "DELETE", "DELETE
   it("认证失败（401）→ 502 CLOUD_AUTH_FAILED；不可达（网络错误）→ 502 CLOUD_UNREACHABLE", async () => {
     await putConfig({ url: "https://dav.example.com/dav/ai-editor", username: "u", password: "pw" });
     stubHealthy({ PROPFIND: new Response("Unauthorized", { status: 401 }) });
-    const auth = await app.request("/api/v1/cloud/test", { method: "POST", headers: HOST_HEADERS });
+    const auth = await api(app).post("/api/v1/cloud/test");
     expect(auth.status).toBe(502);
-    expect((await auth.json()).error.code).toBe("CLOUD_AUTH_FAILED");
+    expect((auth).error.code).toBe("CLOUD_AUTH_FAILED");
 
     vi.stubGlobal(
       "fetch",
       vi.fn(() => Promise.reject(new Error("fetch failed: ECONNREFUSED"))),
     );
-    const down = await app.request("/api/v1/cloud/test", { method: "POST", headers: HOST_HEADERS });
+    const down = await api(app).post("/api/v1/cloud/test");
     expect(down.status).toBe(502);
-    expect((await down.json()).error.code).toBe("CLOUD_UNREACHABLE");
+    expect((down).error.code).toBe("CLOUD_UNREACHABLE");
   });
 
   it("写权限不足（PUT 403）→ 502 CLOUD_AUTH_FAILED（读得到但写不了 = 常见误配）", async () => {
     await putConfig({ url: "https://dav.example.com/dav/ai-editor", username: "u", password: "pw" });
     stubHealthy({ PUT: new Response("Forbidden", { status: 403 }) });
-    const res = await app.request("/api/v1/cloud/test", { method: "POST", headers: HOST_HEADERS });
+    const res = await api(app).post("/api/v1/cloud/test");
     expect(res.status).toBe(502);
-    expect((await res.json()).error.code).toBe("CLOUD_AUTH_FAILED");
+    expect((res).error.code).toBe("CLOUD_AUTH_FAILED");
   });
 
   it("可写不可删（DELETE 403）→ 仍 200 + leftoverWriteTestFile:true（不误报认证失败，卡 C）", async () => {
     await putConfig({ url: "https://dav.example.com/dav/ai-editor", username: "u", password: "pw" });
     stubHealthy({ DELETE: new Response("forbidden", { status: 403 }) });
-    const res = await app.request("/api/v1/cloud/test", { method: "POST", headers: HOST_HEADERS });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { data: { connected: boolean; leftoverWriteTestFile?: boolean } };
+    const body = await api(app).post<{ connected: boolean; leftoverWriteTestFile?: boolean }>("/api/v1/cloud/test");
+    expect(body.status).toBe(200);
     expect(body.data.connected).toBe(true);
     expect(body.data.leftoverWriteTestFile).toBe(true);
   });

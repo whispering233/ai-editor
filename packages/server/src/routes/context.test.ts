@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
+import { api, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { contextRoutes } from "./context.js";
 
 const cycle = projectCycle();
@@ -45,9 +45,9 @@ describe("GET /api/v1/context/sessions", () => {
     const chatId = writeSession(root, "chat", [systemMessage("P"), userMessage("聊天问题")]);
     const deductionId = writeSession(root, "deduction", [systemMessage("D"), userMessage("推演轮")]);
 
-    const res = await app.request("/api/v1/context/sessions", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/context/sessions");
     expect(res.status).toBe(200);
-    const data = (await res.json()).data;
+    const data = (res).data;
     expect(data.chat.map((item: { id: string }) => item.id)).toEqual([chatId]);
     expect(data.deduction.map((item: { id: string }) => item.id)).toEqual([deductionId]);
     expect(data.chat[0].lastMessage).toBe("聊天问题");
@@ -55,7 +55,7 @@ describe("GET /api/v1/context/sessions", () => {
   });
 
   it("无项目 → 409", async () => {
-    const res = await app.request("/api/v1/context/sessions", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/context/sessions");
     expect(res.status).toBe(409);
   });
 });
@@ -69,9 +69,9 @@ describe("GET /api/v1/context/sessions/:type/:id", () => {
       assistantMessage("答一句"),
     ]);
 
-    const res = await app.request(`/api/v1/context/sessions/chat/${id}`, { headers: HOST_HEADERS });
+    const res = await api(app).get(`/api/v1/context/sessions/chat/${id}`);
     expect(res.status).toBe(200);
-    const report = (await res.json()).data;
+    const report = (res).data;
     expect(report.session).toMatchObject({ id, type: "chat", thinkingLevel: "off" });
     expect(report.system.sections.map((section: { name: string }) => section.name)).toEqual([
       "preamble",
@@ -86,9 +86,9 @@ describe("GET /api/v1/context/sessions/:type/:id", () => {
   it("推演会话按 type=deduction 读到（同一短 id 空间但目录不同）", async () => {
     const root = openProject();
     const id = writeSession(root, "deduction", [systemMessage("D"), userMessage("推演")]);
-    const res = await app.request(`/api/v1/context/sessions/deduction/${id}`, { headers: HOST_HEADERS });
+    const res = await api(app).get(`/api/v1/context/sessions/deduction/${id}`);
     expect(res.status).toBe(200);
-    expect((await res.json()).data.session.type).toBe("deduction");
+    expect((res).data.session.type).toBe("deduction");
   });
 
   it("未知会话类型 → 400；未知 id → 404；类型与目录不符 → 404", async () => {
@@ -106,24 +106,17 @@ describe("GET /api/v1/context/sessions/:type/:id/text", () => {
     const root = openProject();
     const id = writeSession(root, "chat", [systemMessage("内核全文"), userMessage("问题")]);
 
-    const section = await app.request(
-      `/api/v1/context/sessions/chat/${id}/text?kind=section&name=preamble`,
-      { headers: HOST_HEADERS },
-    );
+    const section = await api(app).get(`/api/v1/context/sessions/chat/${id}/text?kind=section&name=preamble`);
     expect(section.status).toBe(200);
-    expect((await section.json()).data).toMatchObject({ kind: "section", text: "内核全文", truncated: false });
+    expect((section).data).toMatchObject({ kind: "section", text: "内核全文", truncated: false });
 
-    const tool = await app.request(`/api/v1/context/sessions/chat/${id}/text?kind=tool&name=get_chapter_text`, {
-      headers: HOST_HEADERS,
-    });
+    const tool = await api(app).get(`/api/v1/context/sessions/chat/${id}/text?kind=tool&name=get_chapter_text`);
     expect(tool.status).toBe(200);
-    expect((await tool.json()).data.text).toContain("读章节正文");
+    expect((tool).data.text).toContain("读章节正文");
 
-    const turn = await app.request(`/api/v1/context/sessions/chat/${id}/text?kind=turn&key=${entryIdOf(root, id)}`, {
-      headers: HOST_HEADERS,
-    });
+    const turn = await api(app).get(`/api/v1/context/sessions/chat/${id}/text?kind=turn&key=${entryIdOf(root, id)}`);
     expect(turn.status).toBe(200);
-    expect((await turn.json()).data.text).toContain("问题");
+    expect((turn).data.text).toContain("问题");
   });
 
   it("kind 非法 / 缺参数 → 400；段名不存在 → 404", async () => {

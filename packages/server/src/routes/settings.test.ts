@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resetModelRuntime } from "../model-runtime.js";
 import { settingsRoutes } from "./settings.js";
-import { createTestApp, HOST_HEADERS, JSON_HEADERS, sandboxHome } from "../test-support/index.js";
+import { api, createTestApp, JSON_HEADERS, sandboxHome } from "../test-support/index.js";
 
 const home = sandboxHome();
 
@@ -70,9 +70,8 @@ interface GetData {
 }
 
 async function getData(): Promise<GetData> {
-  const res = await app.request("/api/v1/settings/llm", { headers: HOST_HEADERS });
-  expect(res.status).toBe(200);
-  const body = (await res.json()) as { success: boolean; data: GetData };
+  const body = await api(app).get<GetData>("/api/v1/settings/llm");
+  expect(body.status).toBe(200);
   return body.data;
 }
 
@@ -312,9 +311,9 @@ describe("PUT /api/v1/settings/llm（api_key → pi credential store）", () => 
 
 describe("PUT /api/v1/settings/llm（入参校验）", () => {
   it("空 body / 非法 JSON → 400 VALIDATION_ERROR", async () => {
-    const empty = await app.request("/api/v1/settings/llm", { method: "PUT", headers: HOST_HEADERS });
+    const empty = await api(app).put("/api/v1/settings/llm");
     expect(empty.status).toBe(400);
-    expect(((await empty.json()) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+    expect(((empty) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
 
     const broken = await put("{not-json");
     expect(broken.status).toBe(400);

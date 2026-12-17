@@ -10,7 +10,7 @@ import { PROJECT_EXPORT_FILE_NAMES } from "@whispering233/ai-editor-shared/schem
 import { closeProject, getCurrentProject } from "../project-context.js";
 import { readLastProject } from "../last-project.js";
 import { projectRoutes } from "./project.js";
-import { apiRequest, createTestApp, HOST_HEADERS, JSON_HEADERS, projectCycle, sandboxHome, tempDirs, makeConfig, outlineSeed, trySymlink, writeTestProject } from "../test-support/index.js";
+import { api, apiRequest, createTestApp, HOST_HEADERS, JSON_HEADERS, projectCycle, sandboxHome, tempDirs, makeConfig, outlineSeed, trySymlink, writeTestProject } from "../test-support/index.js";
 import { CASE_DIR, expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { setProjectRoot } from "../workspace.js";
 import { beginActiveStream, beginActiveChat } from "../chat-runtime.js";
@@ -168,8 +168,8 @@ describe("POST /project/create", () => {
     expect(JSON.parse(readFileSync(join(dir, "project.json"), "utf8")).kind).toBe("novel");
 
     await postJson("/api/v1/project/open", { path: dir });
-    const cfg = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect((await cfg.json()).data.kind).toBe("novel");
+    const cfg = await api(app).get("/api/v1/project/config");
+    expect((cfg).data.kind).toBe("novel");
   });
 
   it("工作区类型（kind）：config.kind = practice → project.json 写 practice；GET /config 读回 practice", async () => {
@@ -181,8 +181,8 @@ describe("POST /project/create", () => {
 
     const openRes = await postJson("/api/v1/project/open", { path: dir });
     expect((await openRes.json()).data.config.kind).toBe("practice");
-    const cfg = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect((await cfg.json()).data.kind).toBe("practice");
+    const cfg = await api(app).get("/api/v1/project/config");
+    expect((cfg).data.kind).toBe("practice");
   });
 
   it("author_id：kind = practice 时落 project.json；GET /config 回 authorId（懒创建练习工作区的唯一写入口）", async () => {
@@ -194,11 +194,11 @@ describe("POST /project/create", () => {
 
     const openRes = await postJson("/api/v1/project/open", { path: dir });
     expect((await openRes.json()).data.config.authorId).toBe("jiangnan");
-    const cfg = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect((await cfg.json()).data.authorId).toBe("jiangnan");
+    const cfg = await api(app).get("/api/v1/project/config");
+    expect((cfg).data.authorId).toBe("jiangnan");
 
-    const list = await app.request("/api/v1/project/list", { headers: HOST_HEADERS });
-    expect((await list.json()).data.books).toEqual([
+    const list = await api(app).get("/api/v1/project/list");
+    expect((list).data.books).toEqual([
       expect.objectContaining({ kind: "practice", authorId: "jiangnan" }),
     ]);
   });
@@ -440,9 +440,9 @@ describe("POST /project/open", () => {
 
     expect(getCurrentProject()?.root).toBe(dirA);
     expect(getCurrentProject()?.db.open).toBe(true);
-    const cfgRes = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
+    const cfgRes = await api(app).get("/api/v1/project/config");
     expect(cfgRes.status).toBe(200);
-    expect((await cfgRes.json()).data.id).toBe("proj-a");
+    expect((cfgRes).data.id).toBe("proj-a");
   });
 
   it("open 失败后单例干净：无当前项目时 open 失败 → 单例保持 null（不悬挂）", async () => {
@@ -543,8 +543,8 @@ describe("GET/PUT /project/config", () => {
       const opened = await postJson("/api/v1/project/open", { path: dir });
       expect(opened.status).toBe(200);
       expect((await opened.json()).data.config.kind, c.label).toBe("novel");
-      const getRes = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-      expect((await getRes.json()).data.kind, c.label).toBe("novel");
+      const getRes = await api(app).get("/api/v1/project/config");
+      expect((getRes).data.kind, c.label).toBe("novel");
       const putRes = await putJson("/api/v1/project/config", { name: "改名不动 kind" });
       expect(putRes.status).toBe(200);
       const file = readProjectFile(dir);
@@ -557,8 +557,8 @@ describe("GET/PUT /project/config", () => {
     const dir = dirs.make("proj-");
     const app = await openProjectWith(dir, makeConfig("proj-cfg", "配置项目"));
 
-    const initial = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect((await initial.json()) as { data: Record<string, unknown> }).toMatchObject({
+    const initial = await api(app).get("/api/v1/project/config");
+    expect((initial) as { data: Record<string, unknown> }).toMatchObject({
       data: { storyConcept: "", premise: "", logline: "" },
     });
 
@@ -568,8 +568,8 @@ describe("GET/PUT /project/config", () => {
         logline: "铸剑师找回了师门",
       });
     expect(put.status).toBe(200);
-    const got = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect((await got.json()) as { data: Record<string, unknown> }).toMatchObject({
+    const got = await api(app).get("/api/v1/project/config");
+    expect((got) as { data: Record<string, unknown> }).toMatchObject({
       data: {
         storyConcept: "一个铸剑师的三十年",
         premise: "一个铸剑师的故事",
@@ -581,8 +581,8 @@ describe("GET/PUT /project/config", () => {
     expect(readProjectFile(dir)?.premise).toBe("一个铸剑师的故事");
 
     await putJson("/api/v1/project/config", { premise: "" });
-    const cleared = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect(((await cleared.json()) as { data: { premise: string } }).data.premise).toBe("");
+    const cleared = await api(app).get("/api/v1/project/config");
+    expect(((cleared) as { data: { premise: string } }).data.premise).toBe("");
 
     const stream = beginActiveStream(dir, "chat");
     try {
@@ -657,8 +657,8 @@ describe("GET/PUT /project/config", () => {
     const res = await putJson("/api/v1/project/config", { logline: "铸剑师找回了师门" });
     expect(res.status).toBe(200);
     expect(readProjectFile(dir)?.logline).toBe("铸剑师找回了师门");
-    const got = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect(((await got.json()) as { data: { logline: string } }).data.logline).toBe("铸剑师找回了师门");
+    const got = await api(app).get("/api/v1/project/config");
+    expect(((got) as { data: { logline: string } }).data.logline).toBe("铸剑师找回了师门");
   });
 
   it("PUT /config 传 kind → 400 VALIDATION_ERROR（strict 拒绝：改 kind 会破坏目录语义）", async () => {
@@ -693,11 +693,10 @@ describe("GET/PUT /project/config", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, data: { updated: true } });
 
-    const getRes = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    const body = await getRes.json();
-    expect(body.data.name).toBe("新名字");
-    expect(body.data.language).toBe("en");
-    expect(body.data.updatedAt).not.toBe(T0);
+    const getRes = await api(app).get("/api/v1/project/config");
+expect(getRes.data.name).toBe("新名字");
+    expect(getRes.data.language).toBe("en");
+    expect(getRes.data.updatedAt).not.toBe(T0);
     expect(readProjectFile(dir)?.name).toBe("新名字");
   });
 
@@ -719,8 +718,8 @@ describe("GET/PUT /project/config", () => {
     const app = await openProjectWith(dir, makeConfig("proj-cfg", "配置项目"));
     const res = await putJson("/api/v1/project/config", { current_position: "ch-1" });
     expect(res.status).toBe(200);
-    const getRes = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect((await getRes.json()).data.currentPosition).toBe("ch-1");
+    const getRes = await api(app).get("/api/v1/project/config");
+    expect((getRes).data.currentPosition).toBe("ch-1");
   });
 
   it("PUT current_position: null 允许（清除当前位置）", async () => {
@@ -729,8 +728,8 @@ describe("GET/PUT /project/config", () => {
     await putJson("/api/v1/project/config", { current_position: "ch-1" });
     const res = await putJson("/api/v1/project/config", { current_position: null });
     expect(res.status).toBe(200);
-    const getRes = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect((await getRes.json()).data.currentPosition).toBeNull();
+    const getRes = await api(app).get("/api/v1/project/config");
+    expect((getRes).data.currentPosition).toBeNull();
   });
 
   it("PUT backup_frequency_minutes 枚举值 30 → updated:true，GET 读回 30，project.json 写入 30", async () => {
@@ -738,8 +737,8 @@ describe("GET/PUT /project/config", () => {
     const app = await openProjectWith(dir, makeConfig("proj-cfg", "配置项目"));
     const res = await putJson("/api/v1/project/config", { backup_frequency_minutes: 30 });
     expect(res.status).toBe(200);
-    const getRes = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect((await getRes.json()).data.backupFrequencyMinutes).toBe(30);
+    const getRes = await api(app).get("/api/v1/project/config");
+    expect((getRes).data.backupFrequencyMinutes).toBe(30);
     expect(readProjectFile(dir)?.backup_frequency_minutes).toBe(30);
   });
 
@@ -748,8 +747,8 @@ describe("GET/PUT /project/config", () => {
     const app = await openProjectWith(dir, makeConfig("proj-cfg", "配置项目"));
     const res = await putJson("/api/v1/project/config", { backup_frequency_minutes: 1 });
     expect(res.status).toBe(200);
-    const getRes = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect((await getRes.json()).data.backupFrequencyMinutes).toBe(1);
+    const getRes = await api(app).get("/api/v1/project/config");
+    expect((getRes).data.backupFrequencyMinutes).toBe(1);
     expect(readProjectFile(dir)?.backup_frequency_minutes).toBe(1);
   });
 
@@ -758,8 +757,8 @@ describe("GET/PUT /project/config", () => {
     const app = await openProjectWith(dir, makeConfig("proj-cfg", "配置项目"));
     const res = await putJson("/api/v1/project/config", { backup_frequency_minutes: null });
     expect(res.status).toBe(200);
-    const getRes = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect((await getRes.json()).data.backupFrequencyMinutes).toBeNull();
+    const getRes = await api(app).get("/api/v1/project/config");
+    expect((getRes).data.backupFrequencyMinutes).toBeNull();
     expect(readProjectFile(dir)?.backup_frequency_minutes).toBeNull();
   });
 
@@ -769,16 +768,16 @@ describe("GET/PUT /project/config", () => {
       initProjectDir(dir, { ...makeConfig("proj-null", "关闭备份"), backup_frequency_minutes: raw });
       const openRes = await postJson("/api/v1/project/open", { path: dir });
       expect(openRes.status).toBe(200);
-      const res = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-      expect((await res.json()).data.backupFrequencyMinutes).toBeNull();
+      const res = await api(app).get("/api/v1/project/config");
+      expect((res).data.backupFrequencyMinutes).toBeNull();
     }
   });
 
   it("旧项目文件缺字段：GET 兜底 10；PUT 无关字段不把 10 写盘（写只写显式）", async () => {
     const dir = dirs.make("proj-");
     const app = await openProjectWith(dir, makeConfig("proj-cfg", "配置项目"));
-    const getRes = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect((await getRes.json()).data.backupFrequencyMinutes).toBe(10);
+    const getRes = await api(app).get("/api/v1/project/config");
+    expect((getRes).data.backupFrequencyMinutes).toBe(10);
     const res = await putJson("/api/v1/project/config", { name: "改名不改备份" });
     expect(res.status).toBe(200);
     const file = readProjectFile(dir);
@@ -815,8 +814,8 @@ describe("GET/PUT /project/config", () => {
     const app = await openProjectWith(dir, makeConfig("proj-ded", "推演项目"), deductionTree());
     const res = await putJson("/api/v1/project/config", { deduction_nodes: ["ch-3", "ch-1", "ch-1"] });
     expect(res.status).toBe(200);
-    const getRes = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect((await getRes.json()).data.deductionNodes).toEqual(["ch-1", "ch-3"]);
+    const getRes = await api(app).get("/api/v1/project/config");
+    expect((getRes).data.deductionNodes).toEqual(["ch-1", "ch-3"]);
     expect(readProjectFile(dir)?.deduction_nodes).toEqual(["ch-1", "ch-3"]);
   });
 
@@ -826,8 +825,8 @@ describe("GET/PUT /project/config", () => {
     await putJson("/api/v1/project/config", { deduction_nodes: ["ch-1", "ch-2"] });
     const res = await putJson("/api/v1/project/config", { deduction_nodes: [] });
     expect(res.status).toBe(200);
-    const getRes = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect((await getRes.json()).data.deductionNodes).toEqual([]);
+    const getRes = await api(app).get("/api/v1/project/config");
+    expect((getRes).data.deductionNodes).toEqual([]);
     expect(readProjectFile(dir)?.deduction_nodes).toEqual([]);
   });
 
@@ -837,8 +836,8 @@ describe("GET/PUT /project/config", () => {
     await putJson("/api/v1/project/config", { deduction_nodes: ["ch-2"] });
     const res = await putJson("/api/v1/project/config", { name: "改名不动标记" });
     expect(res.status).toBe(200);
-    const getRes = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect((await getRes.json()).data.deductionNodes).toEqual(["ch-2"]);
+    const getRes = await api(app).get("/api/v1/project/config");
+    expect((getRes).data.deductionNodes).toEqual(["ch-2"]);
   });
 
   it("PUT deduction_nodes 含不存在 id → 400 OUTLINE_NODE_NOT_FOUND", async () => {
@@ -866,8 +865,8 @@ describe("GET/PUT /project/config", () => {
   it("旧 project.json 缺 deduction_nodes → GET 兜底 []，且 PUT 无关字段不把空数组写盘（写只写显式）", async () => {
     const dir = dirs.make("proj-");
     const app = await openProjectWith(dir, makeConfig("proj-cfg", "配置项目"));
-    const getRes = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect((await getRes.json()).data.deductionNodes).toEqual([]);
+    const getRes = await api(app).get("/api/v1/project/config");
+    expect((getRes).data.deductionNodes).toEqual([]);
     await putJson("/api/v1/project/config", { name: "改名不写标记" });
     expect(readProjectFile(dir)).not.toHaveProperty("deduction_nodes");
   });
@@ -877,8 +876,8 @@ describe("GET/PUT /project/config", () => {
     initProjectDir(dir, { ...makeConfig("proj-ded", "推演项目"), deduction_nodes: ["ch-9", "ch-1"] }, deductionTree());
     const openRes = await postJson("/api/v1/project/open", { path: dir });
     expect(openRes.status).toBe(200);
-    const res = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect((await res.json()).data.deductionNodes).toEqual(["ch-9", "ch-1"]);
+    const res = await api(app).get("/api/v1/project/config");
+    expect((res).data.deductionNodes).toEqual(["ch-9", "ch-1"]);
   });
 });
 
@@ -905,12 +904,11 @@ describe("GET/PUT /project/agents", () => {
     const dir = dirs.make("proj-");
     const app = await openProjectWith(dir, makeConfig("proj-agents", "规则项目"));
     writeAgentsFile(dir, "力量体系：练气→筑基→金丹");
-    const res = await app.request("/api/v1/project/agents", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/project/agents");
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.data.content).toBe("力量体系：练气→筑基→金丹");
-    expect(body.data.exists).toBe(true);
-    expect(body.data.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+expect(res.data.content).toBe("力量体系：练气→筑基→金丹");
+    expect(res.data.exists).toBe(true);
+    expect(res.data.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
   it("PUT 整体替换 → 200 { saved:true, updatedAt }；GET 读回新内容；mtime 更新", async () => {
@@ -923,8 +921,8 @@ describe("GET/PUT /project/agents", () => {
     expect(body.data.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(readAgentsFile(dir)).toBe("新规则：主角必须成长");
     expect(existsSync(join(dir, `.${AGENTS_FILE_NAME}.tmp`))).toBe(false);
-    const getRes = await app.request("/api/v1/project/agents", { headers: HOST_HEADERS });
-    expect((await getRes.json()).data.content).toBe("新规则：主角必须成长");
+    const getRes = await api(app).get("/api/v1/project/agents");
+    expect((getRes).data.content).toBe("新规则：主角必须成长");
   });
 
   it.each([
@@ -949,9 +947,9 @@ describe("GET/PUT /project/prompts", () => {
   it("小说书：文件缺失 → missing + 三份适用键 + 四份内置原文 + 上限下发", async () => {
     const dir = dirs.make("proj-");
     const app = await openProjectWith(dir, promptsProjectConfig());
-    const res = await app.request("/api/v1/project/prompts", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/project/prompts");
     expect(res.status).toBe(200);
-    const data = (await res.json()).data;
+    const data = (res).data;
     expect(data.fileStatus).toBe("missing");
     expect(data.enabled).toBe(true);
     expect(data.prompts).toEqual({});
@@ -972,8 +970,8 @@ describe("GET/PUT /project/prompts", () => {
       enabled: true,
       prompts: { novel: "自定义小说" },
     });
-    const get = await app.request("/api/v1/project/prompts", { headers: HOST_HEADERS });
-    expect((await get.json()).data.prompts).toEqual({ novel: "自定义小说" });
+    const get = await api(app).get("/api/v1/project/prompts");
+    expect((get).data.prompts).toEqual({ novel: "自定义小说" });
   });
 
   it("越界键（小说书写 practice）→ 400 且不落盘；练习书反向同理，且 keys 只有一份", async () => {
@@ -1006,8 +1004,8 @@ describe("GET/PUT /project/prompts", () => {
     const dir = dirs.make("proj-");
     const app = await openProjectWith(dir, promptsProjectConfig());
     writeFileSync(join(dir, "prompts.json"), "{ 不是 JSON", "utf8");
-    const broken = await app.request("/api/v1/project/prompts", { headers: HOST_HEADERS });
-    const brokenData = (await broken.json()).data;
+    const broken = await api(app).get("/api/v1/project/prompts");
+    const brokenData = (broken).data;
     expect(brokenData.fileStatus).toBe("invalid");
     expect(brokenData.error).toBeTruthy();
     expect(brokenData.prompts).toEqual({});
@@ -1059,12 +1057,11 @@ describe("GET /project/list（书架：创作根各工作区目录扫描）", ()
     seedBook(root, "第一本", "2026-08-01T10:00:00Z");
     seedBook(root, "第二本", "2026-08-02T10:00:00Z");
 
-    const res = await app.request("/api/v1/project/list", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/project/list");
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.success).toBe(true);
-    expect(body.data.rootPath).toBe(root);
-    expect(body.data.books).toEqual([
+expect(res.success).toBe(true);
+    expect(res.data.rootPath).toBe(root);
+    expect(res.data.books).toEqual([
       {
         id: "proj-第二本",
         name: "第二本",
@@ -1089,9 +1086,9 @@ describe("GET /project/list（书架：创作根各工作区目录扫描）", ()
     seedWorkspace(root, "books", "旧小说", "2026-08-01T10:00:00Z");
     seedWorkspace(root, "practice", "仿写练习", "2026-08-03T10:00:00Z", "practice", "jiangnan");
 
-    const res = await app.request("/api/v1/project/list", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/project/list");
     expect(res.status).toBe(200);
-    expect((await res.json()).data.books).toEqual([
+    expect((res).data.books).toEqual([
       {
         id: "proj-仿写练习",
         name: "仿写练习",
@@ -1115,8 +1112,8 @@ describe("GET /project/list（书架：创作根各工作区目录扫描）", ()
     const root = makeRoot();
     seedWorkspace(root, "practice", "无 kind 练习", "2026-08-01T10:00:00Z");
 
-    const res = await app.request("/api/v1/project/list", { headers: HOST_HEADERS });
-    expect((await res.json()).data.books[0]).toEqual({
+    const res = await api(app).get("/api/v1/project/list");
+    expect((res).data.books[0]).toEqual({
       id: "proj-无 kind 练习",
       name: "无 kind 练习",
       path: join(root, "practice", "无 kind 练习"),
@@ -1136,9 +1133,9 @@ describe("GET /project/list（书架：创作根各工作区目录扫描）", ()
       "utf8",
     );
 
-    const res = await app.request("/api/v1/project/list", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/project/list");
     expect(res.status).toBe(200);
-    const book = (await res.json()).data.books[0];
+    const book = (res).data.books[0];
     expect(book).toMatchObject({ id: "proj-旧书", name: "旧书", path: dir, kind: "novel" });
     expect(book.updatedAt).toBe(statSync(join(dir, PROJECT_FILE_NAME)).mtime.toISOString());
   });
@@ -1163,11 +1160,10 @@ describe("GET /project/list（书架：创作根各工作区目录扫描）", ()
     mkdirSync(brokenPractice, { recursive: true });
     writeFileSync(join(brokenPractice, PROJECT_FILE_NAME), "{ 坏", "utf8");
 
-    const res = await app.request("/api/v1/project/list", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/project/list");
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.data.books.map((b: { name: string }) => b.name)).toEqual(["好书"]);
-    const unreadable = body.data.unreadable as Array<{ name: string; path: string; reason: string }>;
+expect(res.data.books.map((b: { name: string }) => b.name)).toEqual(["好书"]);
+    const unreadable = res.data.unreadable as Array<{ name: string; path: string; reason: string }>;
     expect(unreadable.map((u) => u.name).sort()).toEqual(["坏书", "坏练习", "结构坏"]);
     expect(unreadable.find((u) => u.name === "坏书")?.path).toBe(brokenJson);
     expect(unreadable.find((u) => u.name === "坏练习")?.path).toBe(brokenPractice);
@@ -1181,9 +1177,8 @@ describe("GET /project/list（书架：创作根各工作区目录扫描）", ()
     writeFileSync(join(root, "books", "笔记.txt"), "不是书", "utf8");
     mkdirSync(join(root, "practice", "空练习区"), { recursive: true });
 
-    const res = await app.request("/api/v1/project/list", { headers: HOST_HEADERS });
-    const body = await res.json();
-    expect(body.data.books).toEqual([
+    const res = await api(app).get("/api/v1/project/list");
+expect(res.data.books).toEqual([
       {
         id: "proj-真书",
         name: "真书",
@@ -1198,9 +1193,9 @@ describe("GET /project/list（书架：创作根各工作区目录扫描）", ()
   it("无当前项目（待命态）时 list 可用，不 409——书架模式核心语义", async () => {
     const root = makeRoot();
     seedBook(root, "书", "2026-08-01T10:00:00Z");
-    const res = await app.request("/api/v1/project/list", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/project/list");
     expect(res.status).toBe(200);
-    expect((await res.json()).data.books).toHaveLength(1);
+    expect((res).data.books).toHaveLength(1);
   });
 
   it("创作根自身有 project.json 时，list 仍只列工作区目录（根自身不是工作区，兼容旧语义）", async () => {
@@ -1208,9 +1203,8 @@ describe("GET /project/list（书架：创作根各工作区目录扫描）", ()
     writeProjectFile(root, makeConfig("proj-root", "根项目"));
     seedBook(root, "书架上的书", "2026-08-01T10:00:00Z");
 
-    const res = await app.request("/api/v1/project/list", { headers: HOST_HEADERS });
-    const body = await res.json();
-    expect(body.data.books).toEqual([
+    const res = await api(app).get("/api/v1/project/list");
+expect(res.data.books).toEqual([
       {
         id: "proj-书架上的书",
         name: "书架上的书",
@@ -1223,9 +1217,9 @@ describe("GET /project/list（书架：创作根各工作区目录扫描）", ()
   });
 
   it("创作根未注入（setProjectRoot 未调用）→ 500 INTERNAL_ERROR（防御）", async () => {
-    const res = await app.request("/api/v1/project/list", { headers: HOST_HEADERS });
+    const res = await api(app).get("/api/v1/project/list");
     expect(res.status).toBe(500);
-    expect((await res.json()).error.code).toBe("INTERNAL_ERROR");
+    expect((res).error.code).toBe("INTERNAL_ERROR");
   });
 
   it("端到端联动：POST /project/create 创建书到 创作根/books/<书名>/ → list 扫到该书（书架主链路）", async () => {
@@ -1236,11 +1230,10 @@ describe("GET /project/list（书架：创作根各工作区目录扫描）", ()
     expect(createRes.status).toBe(200);
     expect(readProjectFile(bookDir)?.name).toBe("联动书");
 
-    const listRes = await app.request("/api/v1/project/list", { headers: HOST_HEADERS });
+    const listRes = await api(app).get("/api/v1/project/list");
     expect(listRes.status).toBe(200);
-    const body = await listRes.json();
-    expect(body.data.rootPath).toBe(root);
-    expect(body.data.books).toEqual([
+expect(listRes.data.rootPath).toBe(root);
+    expect(listRes.data.books).toEqual([
       {
         id: readProjectFile(bookDir)?.id,
         name: "联动书",
@@ -1253,8 +1246,8 @@ describe("GET /project/list（书架：创作根各工作区目录扫描）", ()
 
     const bookDir2 = join(root, "books", "第二本联动");
     await postJson("/api/v1/project/create", { path: bookDir2 });
-    const listRes2 = await app.request("/api/v1/project/list", { headers: HOST_HEADERS });
-    expect((await listRes2.json()).data.books).toHaveLength(2);
+    const listRes2 = await api(app).get("/api/v1/project/list");
+    expect((listRes2).data.books).toHaveLength(2);
   });
 });
 
@@ -1443,8 +1436,8 @@ describe("POST /project/import（zip 导入新书）", () => {
     const root = makeRoot();
     const srcDir = dirs.make("proj-");
     const app = await openSeededProject(srcDir, "proj-src", "源书", "char-src", "源角色");
-    const srcCfg = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect((await srcCfg.json()).data.id).toBe("proj-src");
+    const srcCfg = await api(app).get("/api/v1/project/config");
+    expect((srcCfg).data.id).toBe("proj-src");
     const srcOutline = readOutlineFile(srcDir);
     const srcDb = openDatabase(join(srcDir, "data.db"));
     const srcEntities = srcDb.prepare("SELECT id, type, name FROM entities ORDER BY id").all();
@@ -1468,8 +1461,8 @@ describe("POST /project/import（zip 导入新书）", () => {
 
     const openRes = await postJson("/api/v1/project/open", { path: bookDir });
     expect(openRes.status).toBe(200);
-    const cfgRes = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect((await cfgRes.json()).data.id).toBe("proj-src");
+    const cfgRes = await api(app).get("/api/v1/project/config");
+    expect((cfgRes).data.id).toBe("proj-src");
     const active = getCurrentProject();
     expect(active?.db.prepare("SELECT id, type, name FROM entities ORDER BY id").all()).toEqual(srcEntities);
   });
@@ -1696,7 +1689,7 @@ describe("POST /project/import（zip 导入新书）", () => {
     expect(readProjectFile(bookDir)?.language).toBe("zh");
     expect(readFileSync(join(bookDir, "outline.json"), "utf8")).toContain("第一卷");
     expect(readdirSync(join(bookDir, ".backups")).length).toBeGreaterThan(0);
-    const cfg = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
+    const cfg = await api(app).get("/api/v1/project/config");
     expect(cfg.status).toBe(200);
     expect(getCurrentProject()?.root).toBe(bookDir);
     expect(getCurrentProject()?.db.open).toBe(true);
@@ -1723,8 +1716,8 @@ describe("POST /project/import（zip 导入新书）", () => {
     });
     expect(readProjectFile(dirB)?.language).toBe("zh");
     expect(readdirSync(join(dirB, ".backups")).length).toBeGreaterThan(0);
-    const cfg = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect((await cfg.json()).data.name).toBe("书A");
+    const cfg = await api(app).get("/api/v1/project/config");
+    expect((cfg).data.name).toBe("书A");
     expect(getCurrentProject()?.root).toBe(dirA);
   });
 
@@ -1911,9 +1904,9 @@ describe("POST /project/rename（重命名当前书籍）", () => {
     const root = makeRoot();
     const app = await openProjectWith(join(root, "books", "旧名字"), makeConfig("proj-rn", "旧名字"));
     const oldDir = join(root, "books", "旧名字");
-    const bk = await app.request("/api/v1/project/backup", { method: "POST", headers: HOST_HEADERS });
+    const bk = await api(app).post("/api/v1/project/backup");
     expect(bk.status).toBe(200);
-    const backupName = (await bk.json()).data.backup.fileName;
+    const backupName = (bk).data.backup.fileName;
 
     const res = await postJson("/api/v1/project/rename", { name: "新名字" });
     expect(res.status).toBe(200);
@@ -1926,18 +1919,18 @@ describe("POST /project/rename（重命名当前书籍）", () => {
     expect(existsSync(newDir)).toBe(true);
     expect(readProjectFile(newDir)?.name).toBe("新名字");
     expect(existsSync(join(newDir, ".backups", backupName))).toBe(true);
-    const cfg = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect((await cfg.json()).data.name).toBe("新名字");
+    const cfg = await api(app).get("/api/v1/project/config");
+    expect((cfg).data.name).toBe("新名字");
     const cur = getCurrentProject();
     expect(cur?.db.open).toBe(true);
     expect(cur?.db.name).toBe(join(newDir, "data.db"));
     expect(getCurrentProject()?.root).toBe(newDir);
-    const bk2 = await app.request("/api/v1/project/backup", { method: "POST", headers: HOST_HEADERS });
+    const bk2 = await api(app).post("/api/v1/project/backup");
     expect(bk2.status).toBe(200);
-    const bk2Name = (await bk2.json()).data.backup.fileName;
+    const bk2Name = (bk2).data.backup.fileName;
     expect(existsSync(join(newDir, ".backups", bk2Name))).toBe(true);
-    const list = await app.request("/api/v1/project/list", { headers: HOST_HEADERS });
-    expect((await list.json()).data.books.map((b: { name: string }) => b.name)).toContain("新名字");
+    const list = await api(app).get("/api/v1/project/list");
+    expect((list).data.books.map((b: { name: string }) => b.name)).toContain("新名字");
   });
 
   it("lastProject 跟随新目录：重命名后重启恢复指向新路径（不是已消失的旧目录）", async () => {
@@ -2012,8 +2005,8 @@ describe("POST /project/rename（重命名当前书籍）", () => {
     expect(readProjectFile(newDir)?.name).toBe("新练习区");
     expect(readProjectFile(newDir)?.kind).toBe("practice");
     expect(getCurrentProject()?.root).toBe(newDir);
-    const cfg = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect((await cfg.json()).data).toEqual(expect.objectContaining({ name: "新练习区", kind: "practice" }));
+    const cfg = await api(app).get("/api/v1/project/config");
+    expect((cfg).data).toEqual(expect.objectContaining({ name: "新练习区", kind: "practice" }));
   });
 
   it("kind 与目录不一致（practice 文件放在 books/ 下）→ 400 VALIDATION_ERROR（目录约束按 kind）", async () => {
@@ -2049,8 +2042,8 @@ describe("POST /project/backup/rename", () => {
     expect(existsSync(join(dir, ".backups", oldName))).toBe(false);
     expect(existsSync(join(dir, ".backups", backup.fileName))).toBe(true);
 
-    const listRes = await app.request("/api/v1/project/backups", { headers: HOST_HEADERS });
-    const backups = (await listRes.json()).data.backups;
+    const listRes = await api(app).get("/api/v1/project/backups");
+    const backups = (listRes).data.backups;
     expect(backups).toHaveLength(1);
     expect(backups[0]).toMatchObject({ fileName: backup.fileName, kind: "manual", name: "新名" });
   });
@@ -2094,9 +2087,8 @@ describe("自动推送接线", () => {
 
   it("手动备份成功后触发一次自动推送（不改变 backup 响应）", async () => {
     const app = await openProjectWith(dirs.make("proj-"), makeConfig("proj-ap1", "推送接线"));
-    const res = await app.request("/api/v1/project/backup", { method: "POST", headers: HOST_HEADERS });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { success: boolean; data: { backup: { fileName: string } } };
+    const body = await api(app).post<{ backup: { fileName: string } }>("/api/v1/project/backup");
+    expect(body.status).toBe(200);
     expect(body.success).toBe(true);
     await vi.waitFor(() => expect(vi.mocked(mockAutoPushAfterManualBackup)).toHaveBeenCalledTimes(1));
     expect(vi.mocked(mockAutoPushAfterManualBackup).mock.calls[0]?.[0]?.config.id).toBe("proj-ap1");
@@ -2113,7 +2105,7 @@ describe("自动推送接线", () => {
   });
 
   it("无项目时 close 不触发推送（幂等路径不误推）", async () => {
-    const res = await app.request("/api/v1/project/close", { method: "POST", headers: HOST_HEADERS });
+    const res = await api(app).post("/api/v1/project/close");
     expect(res.status).toBe(200);
     expect(vi.mocked(mockAutoPushOnClose)).not.toHaveBeenCalled();
   });
@@ -2127,7 +2119,7 @@ describe("POST /project/backup 的请求体口径（空 body / 坏 JSON）", () 
     const open = await postJson("/api/v1/project/open", { path: dir });
     expect(open.status).toBe(200);
 
-    const empty = await app.request("/api/v1/project/backup", { method: "POST", headers: HOST_HEADERS });
+    const empty = await api(app).post("/api/v1/project/backup");
     expect(empty.status).toBe(200);
 
     const bad = await app.request("/api/v1/project/backup", {

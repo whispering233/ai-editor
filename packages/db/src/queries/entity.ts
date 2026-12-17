@@ -41,42 +41,46 @@ function assignClippedText(target: Record<string, unknown>, key: string, value: 
   if (typeof value === "string" && value !== "") target[key] = value.slice(0, max);
 }
 
+function copyDefined(target: Record<string, unknown>, source: Record<string, unknown>, ...keys: string[]): void {
+  for (const key of keys) {
+    if (source[key] !== undefined) target[key] = source[key];
+  }
+}
+
+const SUMMARY_RULES: Partial<Record<
+  EntityType,
+  (summary: Record<string, unknown>, data: Record<string, unknown>, contentText?: string) => void
+>> = {
+  character: (s, d) => {
+    copyDefined(s, d, "role");
+    assignClippedText(s, "description", d.description, 100);
+    assignClippedText(s, "motivation", d.motivation, 40);
+    if (Array.isArray(d.personality)) s.personality = nonEmptyStrings(d.personality).slice(0, 2);
+    const panelGroups = panelTopLevelNames(d.ability_panel);
+    if (panelGroups.length > 0) s.ability_panel = panelGroups.slice(0, 2);
+  },
+  setting: (s, d) => {
+    if (Array.isArray(d.tags)) s.tags = nonEmptyStrings(d.tags).slice(0, 3);
+    assignClippedText(s, "description", d.description, 100);
+  },
+  location: (s, d) => {
+    copyDefined(s, d, "type");
+    assignClippedText(s, "description", d.description, 100);
+  },
+  hook: (s, d) => copyDefined(s, d, "status", "payoff_timing"),
+  event: (s, d) => copyDefined(s, d, "description", "tags"),
+  reference: (s, d, contentText) => {
+    copyDefined(s, d, "type");
+    if (typeof d.url === "string" && d.url !== "") s.url = d.url;
+    assignClippedText(s, "content", contentText, 120);
+    if (Array.isArray(d.tags)) s.tags = nonEmptyStrings(d.tags).slice(0, 3);
+  },
+};
+
 function toSummary(row: EntityRow, contentText?: string): EntitySummary {
   const data = row.data as Record<string, unknown>;
   const summary: Record<string, unknown> = {};
-  switch (row.type) {
-    case "character": {
-      if (data.role !== undefined) summary.role = data.role;
-      assignClippedText(summary, "description", data.description, 100);
-      assignClippedText(summary, "motivation", data.motivation, 40);
-      if (Array.isArray(data.personality)) summary.personality = nonEmptyStrings(data.personality).slice(0, 2);
-      const panelGroups = panelTopLevelNames(data.ability_panel);
-      if (panelGroups.length > 0) summary.ability_panel = panelGroups.slice(0, 2);
-      break;
-    }
-    case "setting":
-      if (Array.isArray(data.tags)) summary.tags = nonEmptyStrings(data.tags).slice(0, 3);
-      assignClippedText(summary, "description", data.description, 100);
-      break;
-    case "location":
-      if (data.type !== undefined) summary.type = data.type;
-      assignClippedText(summary, "description", data.description, 100);
-      break;
-    case "hook":
-      if (data.status !== undefined) summary.status = data.status;
-      if (data.payoff_timing !== undefined) summary.payoff_timing = data.payoff_timing;
-      break;
-    case "event":
-      if (data.description !== undefined) summary.description = data.description;
-      if (data.tags !== undefined) summary.tags = data.tags;
-      break;
-    case "reference":
-      if (data.type !== undefined) summary.type = data.type;
-      if (typeof data.url === "string" && data.url !== "") summary.url = data.url;
-      assignClippedText(summary, "content", contentText, 120);
-      if (Array.isArray(data.tags)) summary.tags = nonEmptyStrings(data.tags).slice(0, 3);
-      break;
-  }
+  SUMMARY_RULES[row.type]?.(summary, data, contentText);
   return {
     id: row.id,
     type: row.type,

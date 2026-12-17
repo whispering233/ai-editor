@@ -7,7 +7,6 @@ import { deductionDraftRoutes } from "./routes/deduction-drafts.js";
 import { deductionRoutes } from "./routes/deduction.js";
 import { deltaRoutes } from "./routes/delta.js";
 import { entityRoutes } from "./routes/entity.js";
-import { hookRoutes } from "./routes/hook.js";
 import { annotationRoutes } from "./routes/annotation.js";
 import { manuscriptRoutes } from "./routes/manuscript.js";
 import { namesRoutes } from "./routes/names.js";
@@ -18,10 +17,8 @@ import { proposalRoutes } from "./routes/proposal.js";
 import { relationRoutes } from "./routes/relation.js";
 import { settingsRoutes } from "./routes/settings.js";
 import { trashRoutes } from "./routes/trash.js";
-import { writingStatsRoutes } from "./routes/writing-stats.js";
 import { analysisRoutes } from "./routes/analysis.js";
-import { diagnosticsRoutes } from "./routes/diagnostics.js";
-import { searchRoutes } from "./routes/search.js";
+import { diagnosticsRoutes, hookRoutes, searchRoutes, writingStatsRoutes } from "./routes/misc.js";
 
 export interface RouteMount {
   path: string;
