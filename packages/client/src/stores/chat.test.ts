@@ -5,8 +5,25 @@ import type {
   ErrorCode,
   ProjectConfig,
 } from "@whispering233/ai-editor-shared";
-import { ApiError, confirmProposal as apiConfirmProposal, deleteChatSession as apiDeleteChatSession, getSessionBranches as apiGetSessionBranches, getSessionMessages as apiGetSessionMessages, listSessions as apiListSessions, rejectProposal as apiRejectProposal } from "../lib/api";
-import { type ChatMessageView, describeProposalActionError, describeStreamError, parseChatUsage, parseContextUsage, parseSpeed, useChatStore, type ProposalCard } from "./chat";
+import {
+  ApiError,
+  confirmProposal as apiConfirmProposal,
+  deleteChatSession as apiDeleteChatSession,
+  getSessionBranches as apiGetSessionBranches,
+  getSessionMessages as apiGetSessionMessages,
+  listSessions as apiListSessions,
+  rejectProposal as apiRejectProposal,
+} from "../lib/api";
+import {
+  type ChatMessageView,
+  describeProposalActionError,
+  describeStreamError,
+  parseChatUsage,
+  parseContextUsage,
+  parseSpeed,
+  useChatStore,
+  type ProposalCard,
+} from "./chat";
 
 vi.mock("../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/api")>();
@@ -1063,10 +1080,69 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   });
 
   it.each<[string, Array<[unknown, unknown]>]>([
-    ["parseContextUsage：非对象 / 字段非有限数 / 窗口非正 → null", [[undefined, null], [null, null], ["12", null], [{ percent: 12 }, null], [{ percent: "12", tokens: 1, contextWindow: 10 }, null], [{ percent: 12, tokens: 1, contextWindow: 0 }, null], [{ percent: 12, tokens: -1, contextWindow: 10 }, null], [{ percent: Number.NaN, tokens: 1, contextWindow: 10 }, null], [{ percent: 12, tokens: 1, contextWindow: 10 }, { percent: 12, tokens: 1, contextWindow: 10 }]]],
-    ["parseContextUsage：estimated 只在明确为 true 时透传（历史会话 = 估算，实时帧 = 实测）", [[{ percent: 12, tokens: 1200, contextWindow: 10000, estimated: true }, { percent: 12, tokens: 1200, contextWindow: 10000, estimated: true }], [{ percent: 12, tokens: 1, contextWindow: 10, estimated: false }, { percent: 12, tokens: 1, contextWindow: 10 }], [{ percent: 12, tokens: 1, contextWindow: 10, estimated: "true" }, { percent: 12, tokens: 1, contextWindow: 10 }], [{ percent: null, tokens: null, contextWindow: 10000, estimated: true }, { percent: null, tokens: null, contextWindow: 10000, estimated: true }]]],
-    ["parseContextUsage：tokens / percent 同为 null → 未知态（保留窗口，不丢帧）", [[{ percent: null, tokens: null, contextWindow: 10000 }, { percent: null, tokens: null, contextWindow: 10000 }]]],
-    ["parseContextUsage：tokens / percent 不一致组合 → 归为未知态并保留窗口；窗口非法仍整帧丢弃", [[{ percent: 12, tokens: null, contextWindow: 10000 }, { percent: null, tokens: null, contextWindow: 10000 }], [{ percent: null, tokens: 1200, contextWindow: 10000 }, { percent: null, tokens: null, contextWindow: 10000 }], [{ percent: null, tokens: null, contextWindow: 0 }, null], [{ percent: null, tokens: null, contextWindow: Number.NaN }, null], [{ percent: null, tokens: null }, null]]],
+    [
+      "parseContextUsage：非对象 / 字段非有限数 / 窗口非正 → null",
+      [
+        [undefined, null],
+        [null, null],
+        ["12", null],
+        [{ percent: 12 }, null],
+        [{ percent: "12", tokens: 1, contextWindow: 10 }, null],
+        [{ percent: 12, tokens: 1, contextWindow: 0 }, null],
+        [{ percent: 12, tokens: -1, contextWindow: 10 }, null],
+        [{ percent: Number.NaN, tokens: 1, contextWindow: 10 }, null],
+        [
+          { percent: 12, tokens: 1, contextWindow: 10 },
+          { percent: 12, tokens: 1, contextWindow: 10 },
+        ],
+      ],
+    ],
+    [
+      "parseContextUsage：estimated 只在明确为 true 时透传（历史会话 = 估算，实时帧 = 实测）",
+      [
+        [
+          { percent: 12, tokens: 1200, contextWindow: 10000, estimated: true },
+          { percent: 12, tokens: 1200, contextWindow: 10000, estimated: true },
+        ],
+        [
+          { percent: 12, tokens: 1, contextWindow: 10, estimated: false },
+          { percent: 12, tokens: 1, contextWindow: 10 },
+        ],
+        [
+          { percent: 12, tokens: 1, contextWindow: 10, estimated: "true" },
+          { percent: 12, tokens: 1, contextWindow: 10 },
+        ],
+        [
+          { percent: null, tokens: null, contextWindow: 10000, estimated: true },
+          { percent: null, tokens: null, contextWindow: 10000, estimated: true },
+        ],
+      ],
+    ],
+    [
+      "parseContextUsage：tokens / percent 同为 null → 未知态（保留窗口，不丢帧）",
+      [
+        [
+          { percent: null, tokens: null, contextWindow: 10000 },
+          { percent: null, tokens: null, contextWindow: 10000 },
+        ],
+      ],
+    ],
+    [
+      "parseContextUsage：tokens / percent 不一致组合 → 归为未知态并保留窗口；窗口非法仍整帧丢弃",
+      [
+        [
+          { percent: 12, tokens: null, contextWindow: 10000 },
+          { percent: null, tokens: null, contextWindow: 10000 },
+        ],
+        [
+          { percent: null, tokens: 1200, contextWindow: 10000 },
+          { percent: null, tokens: null, contextWindow: 10000 },
+        ],
+        [{ percent: null, tokens: null, contextWindow: 0 }, null],
+        [{ percent: null, tokens: null, contextWindow: Number.NaN }, null],
+        [{ percent: null, tokens: null }, null],
+      ],
+    ],
   ])("%s", (_title, cases) => {
     for (const [input, expected] of cases) expect(parseContextUsage(input)).toEqual(expected);
   });

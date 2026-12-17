@@ -1183,24 +1183,168 @@ describe("错误透传（ApiError code / message 透传）", () => {
 
 const openConfig = projectConfigFixture();
 
-type RequestShapeCase = { name: string; response: unknown; request: { url: string; method?: string; body?: unknown }; run: () => Promise<unknown>; verify?: (res: unknown, calls: Array<{ url: string; init?: RequestInit }>) => void; noBody?: boolean; verifyAfterRequest?: boolean };
+type RequestShapeCase = {
+  name: string;
+  response: unknown;
+  request: { url: string; method?: string; body?: unknown };
+  run: () => Promise<unknown>;
+  verify?: (res: unknown, calls: Array<{ url: string; init?: RequestInit }>) => void;
+  noBody?: boolean;
+  verifyAfterRequest?: boolean;
+};
 
 describe("请求形态表（url/method/body + 标量解析）", () => {
   it.each([
-    { name: "chat 会话端点（docs/api/80-api-chat.md） > getSessionThinking：GET .../messages/:messageId/thinking?blockIndex=N", response: { thinking: "思维链全文" }, request: { url: "/api/v1/chat/sessions/sess-1/messages/entry-2/thinking?blockIndex=1", method: "GET" }, run: () => getSessionThinking("sess-1", "entry-2", 1), verify: (res) => expect((res as { thinking: string }).thinking).toBe("思维链全文") },
-    { name: "章正文端点（docs/api/110-api-manuscript.md） > saveManuscript：PUT /manuscript/:id；baseUpdatedAt → base_updated_at（snake_case）", response: { updated: true, updatedAt: "t2", charCount: 3 }, request: { url: "/api/v1/manuscript/ch-1", method: "PUT", body: { content: "[{}]", base_updated_at: "t1" } }, run: () => saveManuscript("ch-1", { content: "[{}]", baseUpdatedAt: "t1" }), verify: (res) => expect((res as { updatedAt: string }).updatedAt).toBe("t2"), verifyAfterRequest: true },
-    { name: "createProject（POST /api/v1/project/create） > 请求方法/路径/body 形状（path + config，snake_case）", response: { id: "proj-1", path: "/tmp/p", created: true }, request: { url: "/api/v1/project/create", method: "POST", body: { path: "/tmp/p", config: { name: "我的小说", language: "zh" } } }, run: () => createProject("/tmp/p", { name: "我的小说", language: "zh" }), verify: (res, calls) => { expect(res).toEqual({ id: "proj-1", path: "/tmp/p", created: true }); expect(calls).toHaveLength(1); } },
-    { name: "openProject（POST /api/v1/project/open） > 请求 body { path }；响应透传 config 与 rebuilt/fromVersion", response: { id: "proj-1", name: "我的小说", language: "zh", config: openConfig, rebuilt: true, fromVersion: 0 }, request: { url: "/api/v1/project/open", method: "POST", body: { path: "/tmp/p" } }, run: () => openProject("/tmp/p"), verify: (res) => { const r = res as { rebuilt: boolean; fromVersion: number; config: { name: string } }; expect(r.rebuilt).toBe(true); expect(r.fromVersion).toBe(0); expect(r.config.name).toBe("我的小说"); } },
-    { name: "closeProject（POST /api/v1/project/close） > 无 body；返回 { saved: true }", response: { saved: true }, request: { url: "/api/v1/project/close", method: "POST" }, run: () => closeProject(), verify: (res) => expect(res).toEqual({ saved: true }), noBody: true },
-    { name: "大纲端点（严格三层） > updateOutlineNode：PUT /outline/:nodeId，body 部分更新（title/summary）", response: { updated: true }, request: { url: "/api/v1/outline/ch-3", method: "PUT", body: { title: "新标题" } }, run: () => updateOutlineNode("ch-3", { title: "新标题" }), verify: (res) => expect(res).toEqual({ updated: true }) },
-    { name: "大纲端点（严格三层） > moveOutlineNode：PUT /outline/:nodeId/move，body { parent_id, order }；响应透传 newParentId", response: { moved: true, previousParentId: "vol-1", newParentId: "vol-2" }, request: { url: "/api/v1/outline/ch-3/move", method: "PUT", body: { parent_id: "vol-2", order: 0 } }, run: () => moveOutlineNode("ch-3", { parent_id: "vol-2", order: 0 }), verify: (res) => expect((res as { newParentId: string }).newParentId).toBe("vol-2") },
-    { name: "大纲端点（严格三层） > deleteOutlineNode：DELETE；响应 cascaded 计数透传（软删级联提示用）", response: { deleted: true, cascaded: { children: 3, relations: 2, deltas: 1 } }, request: { url: "/api/v1/outline/vol-1", method: "DELETE" }, run: () => deleteOutlineNode("vol-1"), verify: (res) => expect((res as { cascaded: { children: number; relations: number; deltas: number } }).cascaded).toEqual({ children: 3, relations: 2, deltas: 1 }), noBody: true },
-    { name: "回收站端点 > restoreOutlineNode：POST /trash/outline/:nodeId/restore；restoredChildren 透传", response: { restored: true, restoredChildren: 2, restoredRelations: 1, restoredDeltas: 0 }, request: { url: "/api/v1/trash/outline/vol-1/restore", method: "POST" }, run: () => restoreOutlineNode("vol-1"), verify: (res) => expect((res as { restoredChildren: number }).restoredChildren).toBe(2) },
-    { name: "回收站端点 > purgeOutlineNode：DELETE /trash/outline/:nodeId；{ purged: true }", response: { purged: true }, request: { url: "/api/v1/trash/outline/sc-1", method: "DELETE" }, run: () => purgeOutlineNode("sc-1"), verify: (res) => expect(res).toEqual({ purged: true }) },
-    { name: "实体端点 > createEntity：POST body { name, data }；201 响应透传 id", response: { id: "char-9", type: "character", name: "李四", data: { role: "配角" }, createdAt: "t" }, request: { url: "/api/v1/entity/character", method: "POST", body: { name: "李四", data: { role: "配角" } } }, run: () => createEntity("character", { name: "李四", data: { role: "配角" } }), verify: (res) => expect((res as { id: string }).id).toBe("char-9") },
-    { name: "实体端点 > updateEntity：PUT body partial（仅传修改字段）", response: { id: "char-1", updated: true }, request: { url: "/api/v1/entity/character/char-1", method: "PUT", body: { data: { status: "退场" } } }, run: () => updateEntity("character", "char-1", { data: { status: "退场" } }), verify: (res) => expect(res).toEqual({ id: "char-1", updated: true }) },
-    { name: "提案确认/拒绝 > confirmProposal：POST /proposal/:id/confirm，无 body；响应透传 confirmed + result", response: { confirmed: true, result: "char-9" }, request: { url: "/api/v1/proposal/prop-1/confirm", method: "POST" }, run: () => confirmProposal("prop-1"), verify: (res) => expect(res).toEqual({ confirmed: true, result: "char-9" }), noBody: true },
-    { name: "提案确认/拒绝 > rejectProposal：POST /proposal/:id/reject，无 body；响应 { rejected: true }", response: { rejected: true }, request: { url: "/api/v1/proposal/prop-1/reject", method: "POST" }, run: () => rejectProposal("prop-1"), verify: (res) => expect(res).toEqual({ rejected: true }), noBody: true },
+    {
+      name: "chat 会话端点（docs/api/80-api-chat.md） > getSessionThinking：GET .../messages/:messageId/thinking?blockIndex=N",
+      response: { thinking: "思维链全文" },
+      request: {
+        url: "/api/v1/chat/sessions/sess-1/messages/entry-2/thinking?blockIndex=1",
+        method: "GET",
+      },
+      run: () => getSessionThinking("sess-1", "entry-2", 1),
+      verify: (res) => expect((res as { thinking: string }).thinking).toBe("思维链全文"),
+    },
+    {
+      name: "章正文端点（docs/api/110-api-manuscript.md） > saveManuscript：PUT /manuscript/:id；baseUpdatedAt → base_updated_at（snake_case）",
+      response: { updated: true, updatedAt: "t2", charCount: 3 },
+      request: {
+        url: "/api/v1/manuscript/ch-1",
+        method: "PUT",
+        body: { content: "[{}]", base_updated_at: "t1" },
+      },
+      run: () => saveManuscript("ch-1", { content: "[{}]", baseUpdatedAt: "t1" }),
+      verify: (res) => expect((res as { updatedAt: string }).updatedAt).toBe("t2"),
+      verifyAfterRequest: true,
+    },
+    {
+      name: "createProject（POST /api/v1/project/create） > 请求方法/路径/body 形状（path + config，snake_case）",
+      response: { id: "proj-1", path: "/tmp/p", created: true },
+      request: {
+        url: "/api/v1/project/create",
+        method: "POST",
+        body: { path: "/tmp/p", config: { name: "我的小说", language: "zh" } },
+      },
+      run: () => createProject("/tmp/p", { name: "我的小说", language: "zh" }),
+      verify: (res, calls) => {
+        expect(res).toEqual({ id: "proj-1", path: "/tmp/p", created: true });
+        expect(calls).toHaveLength(1);
+      },
+    },
+    {
+      name: "openProject（POST /api/v1/project/open） > 请求 body { path }；响应透传 config 与 rebuilt/fromVersion",
+      response: {
+        id: "proj-1",
+        name: "我的小说",
+        language: "zh",
+        config: openConfig,
+        rebuilt: true,
+        fromVersion: 0,
+      },
+      request: { url: "/api/v1/project/open", method: "POST", body: { path: "/tmp/p" } },
+      run: () => openProject("/tmp/p"),
+      verify: (res) => {
+        const r = res as { rebuilt: boolean; fromVersion: number; config: { name: string } };
+        expect(r.rebuilt).toBe(true);
+        expect(r.fromVersion).toBe(0);
+        expect(r.config.name).toBe("我的小说");
+      },
+    },
+    {
+      name: "closeProject（POST /api/v1/project/close） > 无 body；返回 { saved: true }",
+      response: { saved: true },
+      request: { url: "/api/v1/project/close", method: "POST" },
+      run: () => closeProject(),
+      verify: (res) => expect(res).toEqual({ saved: true }),
+      noBody: true,
+    },
+    {
+      name: "大纲端点（严格三层） > updateOutlineNode：PUT /outline/:nodeId，body 部分更新（title/summary）",
+      response: { updated: true },
+      request: { url: "/api/v1/outline/ch-3", method: "PUT", body: { title: "新标题" } },
+      run: () => updateOutlineNode("ch-3", { title: "新标题" }),
+      verify: (res) => expect(res).toEqual({ updated: true }),
+    },
+    {
+      name: "大纲端点（严格三层） > moveOutlineNode：PUT /outline/:nodeId/move，body { parent_id, order }；响应透传 newParentId",
+      response: { moved: true, previousParentId: "vol-1", newParentId: "vol-2" },
+      request: {
+        url: "/api/v1/outline/ch-3/move",
+        method: "PUT",
+        body: { parent_id: "vol-2", order: 0 },
+      },
+      run: () => moveOutlineNode("ch-3", { parent_id: "vol-2", order: 0 }),
+      verify: (res) => expect((res as { newParentId: string }).newParentId).toBe("vol-2"),
+    },
+    {
+      name: "大纲端点（严格三层） > deleteOutlineNode：DELETE；响应 cascaded 计数透传（软删级联提示用）",
+      response: { deleted: true, cascaded: { children: 3, relations: 2, deltas: 1 } },
+      request: { url: "/api/v1/outline/vol-1", method: "DELETE" },
+      run: () => deleteOutlineNode("vol-1"),
+      verify: (res) =>
+        expect(
+          (res as { cascaded: { children: number; relations: number; deltas: number } }).cascaded,
+        ).toEqual({ children: 3, relations: 2, deltas: 1 }),
+      noBody: true,
+    },
+    {
+      name: "回收站端点 > restoreOutlineNode：POST /trash/outline/:nodeId/restore；restoredChildren 透传",
+      response: { restored: true, restoredChildren: 2, restoredRelations: 1, restoredDeltas: 0 },
+      request: { url: "/api/v1/trash/outline/vol-1/restore", method: "POST" },
+      run: () => restoreOutlineNode("vol-1"),
+      verify: (res) => expect((res as { restoredChildren: number }).restoredChildren).toBe(2),
+    },
+    {
+      name: "回收站端点 > purgeOutlineNode：DELETE /trash/outline/:nodeId；{ purged: true }",
+      response: { purged: true },
+      request: { url: "/api/v1/trash/outline/sc-1", method: "DELETE" },
+      run: () => purgeOutlineNode("sc-1"),
+      verify: (res) => expect(res).toEqual({ purged: true }),
+    },
+    {
+      name: "实体端点 > createEntity：POST body { name, data }；201 响应透传 id",
+      response: {
+        id: "char-9",
+        type: "character",
+        name: "李四",
+        data: { role: "配角" },
+        createdAt: "t",
+      },
+      request: {
+        url: "/api/v1/entity/character",
+        method: "POST",
+        body: { name: "李四", data: { role: "配角" } },
+      },
+      run: () => createEntity("character", { name: "李四", data: { role: "配角" } }),
+      verify: (res) => expect((res as { id: string }).id).toBe("char-9"),
+    },
+    {
+      name: "实体端点 > updateEntity：PUT body partial（仅传修改字段）",
+      response: { id: "char-1", updated: true },
+      request: {
+        url: "/api/v1/entity/character/char-1",
+        method: "PUT",
+        body: { data: { status: "退场" } },
+      },
+      run: () => updateEntity("character", "char-1", { data: { status: "退场" } }),
+      verify: (res) => expect(res).toEqual({ id: "char-1", updated: true }),
+    },
+    {
+      name: "提案确认/拒绝 > confirmProposal：POST /proposal/:id/confirm，无 body；响应透传 confirmed + result",
+      response: { confirmed: true, result: "char-9" },
+      request: { url: "/api/v1/proposal/prop-1/confirm", method: "POST" },
+      run: () => confirmProposal("prop-1"),
+      verify: (res) => expect(res).toEqual({ confirmed: true, result: "char-9" }),
+      noBody: true,
+    },
+    {
+      name: "提案确认/拒绝 > rejectProposal：POST /proposal/:id/reject，无 body；响应 { rejected: true }",
+      response: { rejected: true },
+      request: { url: "/api/v1/proposal/prop-1/reject", method: "POST" },
+      run: () => rejectProposal("prop-1"),
+      verify: (res) => expect(res).toEqual({ rejected: true }),
+      noBody: true,
+    },
   ] satisfies RequestShapeCase[])("$name", async (row) => {
     const calls = mockOk(row.response);
     const res = await row.run();

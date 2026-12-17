@@ -355,9 +355,36 @@ describe("pageCount（分页页数计算）", () => {
 
 describe("SUMMARY_COLUMNS（摘要列配置——原型信息层级表）", () => {
   it.each<[string, Array<[unknown, unknown]>]>([
-    ["四类型都有列 1（character→role、setting→tags、location→type、hook→status）", [[SUMMARY_COLUMNS.character.key1, "role"], [SUMMARY_COLUMNS.setting.key1, "tags"], [SUMMARY_COLUMNS.location.key1, "type"], [SUMMARY_COLUMNS.hook.key1, "status"]]],
-    ["character 角色/性格/能力独立成列（用户修订）；hook 有列 2（payoff_timing）；setting 有列 3 描述；location 无列 2", [[SUMMARY_COLUMNS.character.key2, "personality"], [SUMMARY_COLUMNS.character.label2, "性格"], [SUMMARY_COLUMNS.character.key3, "ability_panel"], [SUMMARY_COLUMNS.character.label3, "能力"], [SUMMARY_COLUMNS.hook.key2, "payoff_timing"], [SUMMARY_COLUMNS.setting.key2, undefined], [SUMMARY_COLUMNS.setting.key3, "description"], [SUMMARY_COLUMNS.setting.label3, "描述"], [SUMMARY_COLUMNS.location.key2, undefined]]],
-    ["timepoint（时间标签点）：无专属摘要字段——空 key（摘要列渲染「—」占位）", [[SUMMARY_COLUMNS.timepoint.key1, ""], [SUMMARY_COLUMNS.timepoint.key2, undefined]]],
+    [
+      "四类型都有列 1（character→role、setting→tags、location→type、hook→status）",
+      [
+        [SUMMARY_COLUMNS.character.key1, "role"],
+        [SUMMARY_COLUMNS.setting.key1, "tags"],
+        [SUMMARY_COLUMNS.location.key1, "type"],
+        [SUMMARY_COLUMNS.hook.key1, "status"],
+      ],
+    ],
+    [
+      "character 角色/性格/能力独立成列（用户修订）；hook 有列 2（payoff_timing）；setting 有列 3 描述；location 无列 2",
+      [
+        [SUMMARY_COLUMNS.character.key2, "personality"],
+        [SUMMARY_COLUMNS.character.label2, "性格"],
+        [SUMMARY_COLUMNS.character.key3, "ability_panel"],
+        [SUMMARY_COLUMNS.character.label3, "能力"],
+        [SUMMARY_COLUMNS.hook.key2, "payoff_timing"],
+        [SUMMARY_COLUMNS.setting.key2, undefined],
+        [SUMMARY_COLUMNS.setting.key3, "description"],
+        [SUMMARY_COLUMNS.setting.label3, "描述"],
+        [SUMMARY_COLUMNS.location.key2, undefined],
+      ],
+    ],
+    [
+      "timepoint（时间标签点）：无专属摘要字段——空 key（摘要列渲染「—」占位）",
+      [
+        [SUMMARY_COLUMNS.timepoint.key1, ""],
+        [SUMMARY_COLUMNS.timepoint.key2, undefined],
+      ],
+    ],
   ])("%s", (_title, cases) => {
     for (const [actual, expected] of cases) expect(actual).toBe(expected);
   });
@@ -365,19 +392,64 @@ describe("SUMMARY_COLUMNS（摘要列配置——原型信息层级表）", () =
 
 describe("summaryCellText（摘要单元格文案）", () => {
   it.each<[string, Array<[string, string, unknown, string]>]>([
-    ["hook status 枚举 → 中文（planted → 已埋设）", [["hook", "status", "planted", "已埋设"], ["hook", "status", "progressing", "推进中"], ["hook", "status", "resolved", "已回收"], ["hook", "status", "abandoned", "已弃用"]]],
-    ["hook payoff_timing 枚举 → 中文（slow_burn → 慢热）；未收录枚举原样显示", [["hook", "payoff_timing", "slow_burn", "慢热"], ["hook", "payoff_timing", "endgame", "终局"], ["hook", "status", "custom_state", "custom_state"]]],
-    ["非 hook 类型字符串原样；缺失/空值 → 「—」", [["character", "role", "主角", "主角"], ["setting", "tags", ["世界", "法则"], "世界、法则"], ["setting", "tags", [], "—"], ["character", "role", undefined, "—"], ["character", "role", null, "—"], ["character", "role", "", "—"]]],
+    [
+      "hook status 枚举 → 中文（planted → 已埋设）",
+      [
+        ["hook", "status", "planted", "已埋设"],
+        ["hook", "status", "progressing", "推进中"],
+        ["hook", "status", "resolved", "已回收"],
+        ["hook", "status", "abandoned", "已弃用"],
+      ],
+    ],
+    [
+      "hook payoff_timing 枚举 → 中文（slow_burn → 慢热）；未收录枚举原样显示",
+      [
+        ["hook", "payoff_timing", "slow_burn", "慢热"],
+        ["hook", "payoff_timing", "endgame", "终局"],
+        ["hook", "status", "custom_state", "custom_state"],
+      ],
+    ],
+    [
+      "非 hook 类型字符串原样；缺失/空值 → 「—」",
+      [
+        ["character", "role", "主角", "主角"],
+        ["setting", "tags", ["世界", "法则"], "世界、法则"],
+        ["setting", "tags", [], "—"],
+        ["character", "role", undefined, "—"],
+        ["character", "role", null, "—"],
+        ["character", "role", "", "—"],
+      ],
+    ],
   ])("%s", (_title, cases) => {
-    for (const [type, field, value, expected] of cases) expect(summaryCellText(type, field, value)).toBe(expected);
+    for (const [type, field, value, expected] of cases)
+      expect(summaryCellText(type, field, value)).toBe(expected);
   });
 });
 
 describe("CREATE_FIRST_FIELD（创建对话框首字段配置——原型「name + 该类型首字段」）", () => {
   it.each<[string, Array<[unknown, unknown]>]>([
-    ["四类型都有首字段配置", [[CREATE_FIRST_FIELD.character.key, "role"], [CREATE_FIRST_FIELD.setting.key, "tags"], [CREATE_FIRST_FIELD.setting.input, "tags"], [CREATE_FIRST_FIELD.location.key, "type"], [CREATE_FIRST_FIELD.hook.key, "status"]]],
-    ["hook 用枚举下拉（status 受控枚举）；其余自由文本", [[CREATE_FIRST_FIELD.hook.input, "select"], [CREATE_FIRST_FIELD.hook.options, ["planted", "progressing", "resolved", "abandoned"]], [CREATE_FIRST_FIELD.character.input, "text"]]],
-    ["timepoint（时间标签点）：空 key = 无 data 首字段（名称即时间标签文本）", [[CREATE_FIRST_FIELD.timepoint.key, ""]]],
+    [
+      "四类型都有首字段配置",
+      [
+        [CREATE_FIRST_FIELD.character.key, "role"],
+        [CREATE_FIRST_FIELD.setting.key, "tags"],
+        [CREATE_FIRST_FIELD.setting.input, "tags"],
+        [CREATE_FIRST_FIELD.location.key, "type"],
+        [CREATE_FIRST_FIELD.hook.key, "status"],
+      ],
+    ],
+    [
+      "hook 用枚举下拉（status 受控枚举）；其余自由文本",
+      [
+        [CREATE_FIRST_FIELD.hook.input, "select"],
+        [CREATE_FIRST_FIELD.hook.options, ["planted", "progressing", "resolved", "abandoned"]],
+        [CREATE_FIRST_FIELD.character.input, "text"],
+      ],
+    ],
+    [
+      "timepoint（时间标签点）：空 key = 无 data 首字段（名称即时间标签文本）",
+      [[CREATE_FIRST_FIELD.timepoint.key, ""]],
+    ],
   ])("%s", (_title, cases) => {
     for (const [actual, expected] of cases) expect(actual).toEqual(expected);
   });
@@ -385,19 +457,42 @@ describe("CREATE_FIRST_FIELD（创建对话框首字段配置——原型「name
 
 describe("entity-paths 一级化映射", () => {
   it.each<[string, Array<[string, string]>]>([
-    ["列表路径：人物/设定/地点 → 各自一级段", [["character", "/characters"], ["setting", "/setting"], ["location", "/locations"]]],
+    [
+      "列表路径：人物/设定/地点 → 各自一级段",
+      [
+        ["character", "/characters"],
+        ["setting", "/setting"],
+        ["location", "/locations"],
+      ],
+    ],
   ])("%s", (_title, cases) => {
-    for (const [type, expected] of cases) expect(entityListPath(type as Parameters<typeof entityListPath>[0])).toBe(expected);
+    for (const [type, expected] of cases)
+      expect(entityListPath(type as Parameters<typeof entityListPath>[0])).toBe(expected);
   });
 
   it("详情路径：各类型落宿主段（event→timeline、reference→references 为宿主详情页）", () => {
-    for (const [type, id, expected] of [["character", "char-1", "/characters/char-1"], ["setting", "set-1", "/setting/set-1"], ["location", "loc-1", "/locations/loc-1"], ["hook", "hook-1", "/hooks/hook-1"], ["event", "ev-1", "/timeline/ev-1"], ["timepoint", "tp-1", "/timepoints/tp-1"], ["reference", "ref-1", "/references/ref-1"]] as Array<[Parameters<typeof entityDetailPath>[0], string, string]>) {
+    for (const [type, id, expected] of [
+      ["character", "char-1", "/characters/char-1"],
+      ["setting", "set-1", "/setting/set-1"],
+      ["location", "loc-1", "/locations/loc-1"],
+      ["hook", "hook-1", "/hooks/hook-1"],
+      ["event", "ev-1", "/timeline/ev-1"],
+      ["timepoint", "tp-1", "/timepoints/tp-1"],
+      ["reference", "ref-1", "/references/ref-1"],
+    ] as Array<[Parameters<typeof entityDetailPath>[0], string, string]>) {
       expect(entityDetailPath(type, id)).toBe(expected);
     }
   });
 
   it("宿主返回路径：有列表 → 列表；无列表（hook/event/timepoint）→ 富页宿主", () => {
-    for (const [type, expected] of [["character", "/characters"], ["setting", "/setting"], ["location", "/locations"], ["hook", "/hooks"], ["event", "/timeline"], ["timepoint", "/timeline"]] as Array<[Parameters<typeof entityListHost>[0], string]>) {
+    for (const [type, expected] of [
+      ["character", "/characters"],
+      ["setting", "/setting"],
+      ["location", "/locations"],
+      ["hook", "/hooks"],
+      ["event", "/timeline"],
+      ["timepoint", "/timeline"],
+    ] as Array<[Parameters<typeof entityListHost>[0], string]>) {
       expect(entityListHost(type)).toBe(expected);
     }
   });
