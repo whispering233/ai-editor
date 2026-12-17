@@ -21,10 +21,6 @@ const prefStore = createPrefStore<EntityHighlightPrefs>(
   parseEntityHighlightPrefs,
 );
 
-export function readEntityHighlightPrefs(): EntityHighlightPrefs {
-  return prefStore.read();
-}
-
 export function writeEntityHighlightPrefs(patch: Partial<EntityHighlightPrefs>): void {
   prefStore.write({ ...prefStore.read(), ...patch });
 }

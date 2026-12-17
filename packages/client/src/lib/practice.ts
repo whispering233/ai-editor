@@ -139,8 +139,6 @@ export async function saveDraftCore(
   }
 }
 
-export type PracticeSaveFailure = DraftSaveFailure;
-
 export interface PracticeSaveDeps extends DraftSaveParams {
   sampleId: string;
 }

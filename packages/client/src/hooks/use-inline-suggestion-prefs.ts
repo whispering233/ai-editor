@@ -1,4 +1,4 @@
-import { createPrefStore, parseLocalObject, readLocalRaw } from "../lib/local-pref";
+import { createPrefStore, parseLocalObject } from "../lib/local-pref";
 import { usePrefStore, type PrefHook } from "./use-pref-store";
 
 export const INLINE_SUGGESTION_PREFS_KEY = "ai-editor:inline-suggestion";
@@ -23,10 +23,6 @@ const prefStore = createPrefStore<InlineSuggestionPrefs>(
   INLINE_SUGGESTION_PREFS_KEY,
   parseInlineSuggestionPrefs,
 );
-
-export function readInlineSuggestionPrefs(): InlineSuggestionPrefs {
-  return parseInlineSuggestionPrefs(readLocalRaw(INLINE_SUGGESTION_PREFS_KEY));
-}
 
 export function writeInlineSuggestionPrefs(patch: Partial<InlineSuggestionPrefs>): void {
   prefStore.write({ ...prefStore.read(), ...patch });

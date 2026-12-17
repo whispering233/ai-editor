@@ -4,7 +4,6 @@ import {
   saveDraftCore,
   shouldRefreshForSignal,
   signalIdOfFrame,
-  type DraftSaveFailure,
   type DraftSaveParams,
 } from "./practice";
 
@@ -38,8 +37,6 @@ export function freePracticeTopicTitle(topic: unknown): string {
 export const FREE_TOPIC_MESSAGE = "请出一道练习题目";
 
 export const FREE_REVIEW_MESSAGE = "请点评我的自由练习稿";
-
-export type FreeSaveFailure = DraftSaveFailure;
 
 export interface FreeSaveDeps extends DraftSaveParams {
   pieceId: string;
