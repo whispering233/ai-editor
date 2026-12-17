@@ -138,6 +138,20 @@ function RootCreateRow({
   );
 }
 
+function OutlineSkeleton() {
+  return (
+    <div className="space-y-2 rounded-md border border-border p-3">
+      {Array.from({ length: 6 }, (_, i) => (
+        <div
+          key={i}
+          className={cn(skeletonClass, "h-5")}
+          style={{ width: `${92 - (i % 3) * 24}%`, marginLeft: (i % 3) * 20 }}
+        />
+      ))}
+    </div>
+  );
+}
+
 export default function Outline({ nodeId }: { nodeId?: string }) {
   const outline = useProjectStore((s) => s.outline);
   const outlineError = useProjectStore((s) => s.outlineError);
@@ -1091,6 +1105,63 @@ function OutlineRail({
     else setCollapsed(new Set(collectParentIds(outline.children)));
   }
 
+  function renderEmptyOutline(): ReactNode {
+    if (creatingAt?.parentId === ROOT_NODE_ID) {
+      return (
+        <EmptyState
+          action={
+            <div className="mx-auto max-w-sm">
+              <RootCreateRow
+                value={createValue}
+                onChange={setCreateValue}
+                onKeyDown={handleCreateKeyDown}
+                onCancel={cancelCreate}
+              />
+            </div>
+          }
+        >
+          输入第一卷标题，Enter 创建
+        </EmptyState>
+      );
+    }
+    return (
+      <EmptyState
+        action={
+          <Button type="primary" onClick={() => startCreate(ROOT_NODE_ID, "volume")}>
+            新建第一卷
+          </Button>
+        }
+      >
+        大纲还是空的，先建第一卷
+        <span className="mt-1 block text-xs text-muted-foreground/70">
+          大纲是三层结构：卷 → 章 → 场景
+        </span>
+      </EmptyState>
+    );
+  }
+
+  function renderOutlineBody(): ReactNode {
+    if (noProject) return <NoProjectEmpty message="未打开项目，无法编辑大纲" />;
+    if (outlineLoading && outline === null) return <OutlineSkeleton />;
+    if (outline === null) return <ErrorBanner message="大纲加载失败" onRetry={retry} />;
+    if (outline.children.length === 0) return renderEmptyOutline();
+    return (
+      <div
+        className={cn(dragTarget?.kind === "root-end" && "ring-1 ring-primary/30 ring-inset")}
+        onDragOver={handleRootDragOver}
+        onDragLeave={handleRootDragLeave}
+        onDrop={(e) => void handleRootDrop(e)}
+      >
+        {renderRootCreateRow()}
+        {filterActive && visibleNodes.length === 0 ? (
+          <div className="px-2 py-4 text-sm text-muted-foreground">没有符合筛选条件的节点</div>
+        ) : (
+          renderNodes(visibleNodes, 0)
+        )}
+      </div>
+    );
+  }
+
   return (
     <aside
       ref={railRef}
@@ -1184,65 +1255,7 @@ function OutlineRail({
       >
         {error && <ErrorBanner className="mb-2" message={error} />}
 
-        {noProject ? (
-        <NoProjectEmpty message="未打开项目，无法编辑大纲" />
-      ) : outlineLoading && outline === null ? (
-        <div className="space-y-2 rounded-md border border-border p-3">
-          {Array.from({ length: 6 }, (_, i) => (
-            <div
-              key={i}
-              className={cn(skeletonClass, "h-5")}
-              style={{ width: `${92 - (i % 3) * 24}%`, marginLeft: (i % 3) * 20 }}
-            />
-          ))}
-        </div>
-      ) : outline === null ? (
-        <ErrorBanner message="大纲加载失败" onRetry={retry} />
-      ) : outline.children.length === 0 ? (
-        creatingAt?.parentId === ROOT_NODE_ID ? (
-          <EmptyState
-            action={
-              <div className="mx-auto max-w-sm">
-                <RootCreateRow
-                  value={createValue}
-                  onChange={setCreateValue}
-                  onKeyDown={handleCreateKeyDown}
-                  onCancel={cancelCreate}
-                />
-              </div>
-            }
-          >
-            输入第一卷标题，Enter 创建
-          </EmptyState>
-        ) : (
-          <EmptyState
-            action={
-              <Button type="primary" onClick={() => startCreate(ROOT_NODE_ID, "volume")}>
-                新建第一卷
-              </Button>
-            }
-          >
-            大纲还是空的，先建第一卷
-            <span className="mt-1 block text-xs text-muted-foreground/70">
-              大纲是三层结构：卷 → 章 → 场景
-            </span>
-          </EmptyState>
-        )
-      ) : (
-        <div
-          className={cn(dragTarget?.kind === "root-end" && "ring-1 ring-primary/30 ring-inset")}
-          onDragOver={handleRootDragOver}
-          onDragLeave={handleRootDragLeave}
-          onDrop={(e) => void handleRootDrop(e)}
-        >
-          {renderRootCreateRow()}
-          {filterActive && visibleNodes.length === 0 ? (
-            <div className="px-2 py-4 text-sm text-muted-foreground">没有符合筛选条件的节点</div>
-          ) : (
-            renderNodes(visibleNodes, 0)
-          )}
-        </div>
-      )}
+        {renderOutlineBody()}
       </div>
     </aside>
   );

@@ -331,6 +331,8 @@ export interface ProposalActionOutcome {
 }
 
 export const useChatStore = create<ChatState>((set, get) => {
+  const isCurrentStream = (streamMsgId: string): boolean => currentStreamMsgId === streamMsgId;
+
   const cancelProposalBatch = (): void => {
     proposalBatchSeq += 1;
     if (get().proposalBatchRunning) set({ proposalBatchRunning: false });
@@ -402,7 +404,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     streamMsgId: string,
     patch: (m: ChatMessageView) => ChatMessageView,
   ): void => {
-    if (currentStreamMsgId !== streamMsgId) return;
+    if (!isCurrentStream(streamMsgId)) return;
     set((s) => ({
       messages: s.messages.map((m) => (m.id === streamMsgId ? patch(m) : m)),
     }));
@@ -452,234 +454,207 @@ export const useChatStore = create<ChatState>((set, get) => {
     onHttpError?: () => void;
   }): void => {
     const { streamMsgId, body } = options;
+    type StreamFrame = ReturnType<typeof asRecord>;
+
+    const eventHandlers: Record<string, (frame: StreamFrame) => void> = {
+      session: (frame) => {
+        const sid = frame?.session_id;
+        if (typeof sid === "string" && sid !== "") {
+          set({
+            currentSessionId: sid,
+            previewLeafId: null,
+            previewContinuable: false,
+            continuingFromLeafId: null,
+          });
+        }
+      },
+      message_update: (frame) => {
+        const deltaEvent = asRecord(frame?.assistantMessageEvent) as AssistantDelta | null;
+        if (deltaEvent === null) return;
+        if (deltaEvent.type === "thinking_start") {
+          patchStreamMessage(streamMsgId, (m) => ({ ...m, thinkingStreaming: true }));
+          return;
+        }
+        if (deltaEvent.type === "thinking_delta") {
+          const delta = typeof deltaEvent.delta === "string" ? deltaEvent.delta : "";
+          patchStreamMessage(streamMsgId, (m) => ({
+            ...m,
+            thinkingText: (m.thinkingText ?? "") + delta,
+            thinkingStreaming: true,
+          }));
+          return;
+        }
+        if (deltaEvent.type === "thinking_end") return;
+        if (deltaEvent.type === "text_delta") {
+          const delta = typeof deltaEvent.delta === "string" ? deltaEvent.delta : "";
+          patchStreamMessage(streamMsgId, (m) => ({
+            ...m,
+            content: (m.content ?? "") + delta,
+          }));
+        }
+      },
+      message_end: (frame) => {
+        const message = asRecord(frame?.message);
+        if (message === null || message.role !== "assistant") return;
+        const content = typeof message.content === "string" ? message.content : "";
+        const thinking = Array.isArray(message.thinking)
+          ? (message.thinking as ThinkingPreview[])
+          : undefined;
+        const toolCalls = Array.isArray(message.toolCalls) ? message.toolCalls : undefined;
+        patchStreamMessage(streamMsgId, (m) => {
+          const merged = mergeToolCalls(m.toolCalls, toolCalls);
+          return {
+            ...m,
+            content,
+            ...(thinking === undefined ? {} : { thinking }),
+            ...(merged === undefined ? {} : { toolCalls: merged }),
+          };
+        });
+        const speed = parseSpeed(frame?.speed);
+        if (speed !== null) set({ speed });
+      },
+      tool_execution_start: (frame) => {
+        const id = frame?.toolCallId;
+        const tool = frame?.toolName;
+        if (typeof id !== "string" || typeof tool !== "string") return;
+        set((s) => ({
+          streamTools: [...s.streamTools, { id, tool, args: frame?.args, status: "running" }],
+        }));
+        patchStreamMessage(streamMsgId, (m) => {
+          const merged = mergeToolCalls(m.toolCalls, [{ id, tool, args: frame?.args }]);
+          return merged === undefined ? m : { ...m, toolCalls: merged };
+        });
+      },
+      tool_execution_end: (frame) => {
+        const id = frame?.toolCallId;
+        if (typeof id !== "string") return;
+        const tool = typeof frame?.toolName === "string" ? frame.toolName : "";
+        const isError = frame?.isError === true;
+        const result = toolResultText(frame?.result);
+        set((s) => ({
+          streamTools: s.streamTools.map((t) =>
+            t.id === id ? { ...t, result, isError, status: isError ? "error" : "ok" } : t,
+          ),
+        }));
+        const proposal = proposalFromToolResult(frame?.result);
+        if (proposal !== null) {
+          set((s) => ({
+            proposals: [
+              ...s.proposals,
+              {
+                proposalId: proposal.proposalId,
+                type: proposal.type,
+                preview: proposal.preview,
+                status: "pending" as const,
+                toolCallId: id,
+              },
+            ],
+          }));
+        }
+        const details = asRecord(frame?.result)?.details;
+        if (details !== undefined) {
+          set((s) => ({
+            lastToolDetails: {
+              tool,
+              args: s.streamTools.find((t) => t.id === id)?.args,
+              details,
+              seq: ++toolDetailsSeq,
+            },
+          }));
+        }
+      },
+      turn_end: (frame) => {
+        const contextUsage = parseContextUsage(frame?.contextUsage);
+        const usage = parseChatUsage(frame?.usage);
+        set({
+          ...(contextUsage === null ? {} : { contextUsage }),
+          ...(usage === null ? {} : { usage }),
+        });
+      },
+      compaction_start: () => {
+        set({ statusNote: "正在压缩上下文…" });
+      },
+      compaction_end: (frame) => {
+        const aborted = frame?.aborted === true;
+        set({ statusNote: aborted ? "上下文压缩已取消" : "上下文已压缩" });
+      },
+      auto_retry_start: (frame) => {
+        const attempt = typeof frame?.attempt === "number" ? frame.attempt : 0;
+        const maxAttempts = typeof frame?.maxAttempts === "number" ? frame.maxAttempts : 0;
+        set({ statusNote: `请求失败，正在重试（${attempt}/${maxAttempts}）…` });
+      },
+      auto_retry_end: (frame) => {
+        set({
+          statusNote:
+            frame?.success === true
+              ? null
+              : typeof frame?.finalError === "string"
+                ? frame.finalError
+                : "重试失败",
+        });
+      },
+      agent_end: (frame) => {
+        if (!isCurrentStream(streamMsgId)) return;
+        const contextUsage = parseContextUsage(frame?.contextUsage);
+        const usage = parseChatUsage(frame?.usage);
+        const stopReason = frame?.stopReason;
+        const errorMessage = typeof frame?.errorMessage === "string" ? frame.errorMessage : "";
+        clearThinkingStreaming(streamMsgId);
+        currentStreamMsgId = null;
+        set({
+          streaming: false,
+          statusNote: null,
+          ...(contextUsage === null ? {} : { contextUsage }),
+          ...(usage === null ? {} : { usage }),
+          ...(stopReason === "error"
+            ? { streamError: describeStreamError("AGENT_ERROR", errorMessage || "模型调用失败") }
+            : {}),
+        });
+        void get().loadSessions();
+        if (branchRefreshPending) {
+          branchRefreshPending = false;
+          void get().refreshBranches();
+        }
+        if (
+          stopReason === undefined &&
+          readYoloPreference() &&
+          get().proposals.some(isProposalActionable)
+        ) {
+          void get().confirmAllProposals();
+        }
+      },
+      error: (frame) => {
+        const code = typeof frame?.code === "string" ? frame.code : "";
+        const message = typeof frame?.message === "string" ? frame.message : "";
+        clearThinkingStreaming(streamMsgId);
+        currentStreamMsgId = null;
+        set({
+          streaming: false,
+          statusNote: null,
+          streamError: describeStreamError(code, message),
+          ...(code === "SESSION_NOT_FOUND" ? { currentSessionId: null } : {}),
+        });
+        options.onHttpError?.();
+      },
+    };
+
     abortCurrentStream = fetchSSE("/api/v1/chat", {
       body,
       onEvent: (event, data) => {
-        if (currentStreamMsgId !== streamMsgId) return;
-        const frame = asRecord(data);
-        switch (event) {
-          case "ping":
-            break;
-
-          case "session": {
-            const sid = frame?.session_id;
-            if (typeof sid === "string" && sid !== "") {
-              set({
-                currentSessionId: sid,
-                previewLeafId: null,
-                previewContinuable: false,
-                continuingFromLeafId: null,
-              });
-            }
-            break;
-          }
-
-          case "agent_start":
-          case "turn_start":
-            break;
-
-          case "message_update": {
-            const deltaEvent = asRecord(frame?.assistantMessageEvent) as AssistantDelta | null;
-            if (deltaEvent === null) break;
-            if (deltaEvent.type === "thinking_start") {
-              patchStreamMessage(streamMsgId, (m) => ({ ...m, thinkingStreaming: true }));
-              break;
-            }
-            if (deltaEvent.type === "thinking_delta") {
-              const delta = typeof deltaEvent.delta === "string" ? deltaEvent.delta : "";
-              patchStreamMessage(streamMsgId, (m) => ({
-                ...m,
-                thinkingText: (m.thinkingText ?? "") + delta,
-                thinkingStreaming: true,
-              }));
-              break;
-            }
-            if (deltaEvent.type === "thinking_end") {
-              break;
-            }
-            if (deltaEvent.type === "text_delta") {
-              const delta = typeof deltaEvent.delta === "string" ? deltaEvent.delta : "";
-              patchStreamMessage(streamMsgId, (m) => ({
-                ...m,
-                content: (m.content ?? "") + delta,
-              }));
-            }
-            break;
-          }
-
-          case "message_start":
-            break;
-
-          case "message_end": {
-            const message = asRecord(frame?.message);
-            if (message === null || message.role !== "assistant") break;
-            const content = typeof message.content === "string" ? message.content : "";
-            const thinking = Array.isArray(message.thinking)
-              ? (message.thinking as ThinkingPreview[])
-              : undefined;
-            const toolCalls = Array.isArray(message.toolCalls) ? message.toolCalls : undefined;
-            patchStreamMessage(streamMsgId, (m) => {
-              const merged = mergeToolCalls(m.toolCalls, toolCalls);
-              return {
-                ...m,
-                content,
-                ...(thinking === undefined ? {} : { thinking }),
-                ...(merged === undefined ? {} : { toolCalls: merged }),
-              };
-            });
-            const speed = parseSpeed(frame?.speed);
-            if (speed !== null) set({ speed });
-            break;
-          }
-
-          case "tool_execution_start": {
-            const id = frame?.toolCallId;
-            const tool = frame?.toolName;
-            if (typeof id !== "string" || typeof tool !== "string") break;
-            set((s) => ({
-              streamTools: [...s.streamTools, { id, tool, args: frame?.args, status: "running" }],
-            }));
-            patchStreamMessage(streamMsgId, (m) => {
-              const merged = mergeToolCalls(m.toolCalls, [{ id, tool, args: frame?.args }]);
-              return merged === undefined ? m : { ...m, toolCalls: merged };
-            });
-            break;
-          }
-
-          case "tool_execution_update":
-            break;
-
-          case "tool_execution_end": {
-            const id = frame?.toolCallId;
-            if (typeof id !== "string") break;
-            const tool = typeof frame?.toolName === "string" ? frame.toolName : "";
-            const isError = frame?.isError === true;
-            const result = toolResultText(frame?.result);
-            set((s) => ({
-              streamTools: s.streamTools.map((t) =>
-                t.id === id ? { ...t, result, isError, status: isError ? "error" : "ok" } : t,
-              ),
-            }));
-            const proposal = proposalFromToolResult(frame?.result);
-            if (proposal !== null) {
-              set((s) => ({
-                proposals: [
-                  ...s.proposals,
-                  {
-                    proposalId: proposal.proposalId,
-                    type: proposal.type,
-                    preview: proposal.preview,
-                    status: "pending" as const,
-                    toolCallId: id,
-                  },
-                ],
-              }));
-            }
-            const details = asRecord(frame?.result)?.details;
-            if (details !== undefined) {
-              set((s) => ({
-                lastToolDetails: {
-                  tool,
-                  args: s.streamTools.find((t) => t.id === id)?.args,
-                  details,
-                  seq: ++toolDetailsSeq,
-                },
-              }));
-            }
-            break;
-          }
-
-          case "turn_end": {
-            const contextUsage = parseContextUsage(frame?.contextUsage);
-            const usage = parseChatUsage(frame?.usage);
-            set({
-              ...(contextUsage === null ? {} : { contextUsage }),
-              ...(usage === null ? {} : { usage }),
-            });
-            break;
-          }
-
-          case "compaction_start":
-            set({ statusNote: "正在压缩上下文…" });
-            break;
-
-          case "compaction_end": {
-            const aborted = frame?.aborted === true;
-            set({ statusNote: aborted ? "上下文压缩已取消" : "上下文已压缩" });
-            break;
-          }
-
-          case "auto_retry_start": {
-            const attempt = typeof frame?.attempt === "number" ? frame.attempt : 0;
-            const maxAttempts = typeof frame?.maxAttempts === "number" ? frame.maxAttempts : 0;
-            set({ statusNote: `请求失败，正在重试（${attempt}/${maxAttempts}）…` });
-            break;
-          }
-
-          case "auto_retry_end": {
-            set({
-              statusNote: frame?.success === true ? null : (typeof frame?.finalError === "string" ? frame.finalError : "重试失败"),
-            });
-            break;
-          }
-
-          case "agent_end": {
-            if (currentStreamMsgId !== streamMsgId) break;
-            const contextUsage = parseContextUsage(frame?.contextUsage);
-            const usage = parseChatUsage(frame?.usage);
-            const stopReason = frame?.stopReason;
-            const errorMessage = typeof frame?.errorMessage === "string" ? frame.errorMessage : "";
-            clearThinkingStreaming(streamMsgId);
-            currentStreamMsgId = null;
-            set({
-              streaming: false,
-              statusNote: null,
-              ...(contextUsage === null ? {} : { contextUsage }),
-              ...(usage === null ? {} : { usage }),
-              ...(stopReason === "error"
-                ? { streamError: describeStreamError("AGENT_ERROR", errorMessage || "模型调用失败") }
-                : {}),
-            });
-            void get().loadSessions();
-            if (branchRefreshPending) {
-              branchRefreshPending = false;
-              void get().refreshBranches();
-            }
-            if (
-              stopReason === undefined &&
-              readYoloPreference() &&
-              get().proposals.some(isProposalActionable)
-            ) {
-              void get().confirmAllProposals();
-            }
-            break;
-          }
-
-          case "error": {
-            const code = typeof frame?.code === "string" ? frame.code : "";
-            const message = typeof frame?.message === "string" ? frame.message : "";
-            clearThinkingStreaming(streamMsgId);
-            currentStreamMsgId = null;
-            set({
-              streaming: false,
-              statusNote: null,
-              streamError: describeStreamError(code, message),
-              ...(code === "SESSION_NOT_FOUND" ? { currentSessionId: null } : {}),
-            });
-            options.onHttpError?.();
-            break;
-          }
-        }
+        if (!isCurrentStream(streamMsgId)) return;
+        const handler = eventHandlers[event];
+        if (handler === undefined) return;
+        handler(asRecord(data));
       },
       onTimeout: () => {
-        if (currentStreamMsgId !== streamMsgId) return;
+        if (!isCurrentStream(streamMsgId)) return;
         clearThinkingStreaming(streamMsgId);
         currentStreamMsgId = null;
         cancelProposalBatch();
         set({ streaming: false, disconnected: true, proposals: [], streamTools: [], statusNote: null });
       },
       onEnd: () => {
-        if (currentStreamMsgId !== streamMsgId) return;
+        if (!isCurrentStream(streamMsgId)) return;
         clearThinkingStreaming(streamMsgId);
         currentStreamMsgId = null;
         set((s) => (s.streaming ? { streaming: false, statusNote: null } : {}));
