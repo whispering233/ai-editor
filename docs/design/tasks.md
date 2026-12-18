@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T05 Dashboard 子块抽取
-- **目标**：`Dashboard` 主组件体（当前 953 行）在同文件内抽 ≥2 个模块级具名子组件/渲染函数，主函数体减少 ≥150 行；行为/DOM/样式/文案/顺序零变化。
-- **改动范围**：`packages/client/src/pages/Dashboard.tsx`；不改其它文件（含测试）。
-- **依赖**：无
-- **验收**：
-  1. 同文件新增 ≥2 个模块级具名子组件/渲染函数（禁止父组件内定义组件身份导致重挂载），`Dashboard` 函数体行数比改动前减少 ≥150 行；`handleExportBook` 的 5 路三元与函数签名逐字保持（`page-wiring-guards.test.ts` 正则断言）。
-  2. 以下源码扫描断言不改且全绿：`dashboard-overview.test.ts`、`dashboard-partitions.test.ts`、`page-wiring-guards.test.ts`（含 `loadOutline({ withMetadata: true })` 3 次、`partitionWorkspaces(` 1 次、`renderCreateBookForm(` 3 次、`<Typography.Title level={5}>` 2 次、字符串距离上限与 `<li key={book.path}>…<div` 等）；`pnpm --filter @whispering233/ai-editor-client test`、`pnpm typecheck`、`pnpm lint`、`pnpm -r build` 全绿。
-  3. `git diff --name-only` 仅 `Dashboard.tsx`；无新增注释；`pnpm -r build` 后整页重载核对书架/概览页 DOM 与像素无差异。
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/ui/DESIGN-pages.md`「项目概览页 / 根首页」、`docs/design/build.md`「质量门」
-
 ### T06 Outline 子块抽取
 - **目标**：`OutlineRail` 主函数体（当前 904 行）在同文件内抽 ≥2 个模块级具名子组件/渲染函数，主函数体减少 ≥150 行；行为/DOM/样式/文案/顺序零变化。
 - **改动范围**：`packages/client/src/pages/Outline.tsx`；不改其它文件（含测试）。

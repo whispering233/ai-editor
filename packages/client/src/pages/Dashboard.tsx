@@ -1,5 +1,26 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { formatRelativeTime, numberVisibleOutline, type AuthorEntry, type EntityType, type NovelTxtLayout, type OutlineTree, type WorkspaceKind } from "@whispering233/ai-editor-shared";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type Dispatch,
+  type FormEvent,
+  type ReactNode,
+  type RefObject,
+  type SetStateAction,
+} from "react";
+import {
+  formatRelativeTime,
+  numberVisibleOutline,
+  type AuthorEntry,
+  type EntityType,
+  type NovelTxtLayout,
+  type OutlineTree,
+  type ProjectConfig,
+  type ProjectListBook,
+  type WorkspaceKind,
+} from "@whispering233/ai-editor-shared";
 import {
   BookOutlined,
   DeleteOutlined,
@@ -50,6 +71,7 @@ import {
   importProjectZip,
   listEntities,
   renameProject,
+  type ProjectList,
 } from "../lib/api";
 import { NETWORK_ERROR_TEXT, describeExportError, describeImportError, describeOpenError } from "../lib/error-messages";
 import { validateBookName } from "../lib/book-name";
@@ -60,6 +82,7 @@ import {
   practiceCardStatus,
   WORKSPACE_ENTRY_PATH,
   WORKSPACE_SECTION_TITLE,
+  type PracticeAuthorCard,
 } from "../lib/workspace";
 import { desktopBridge } from "../lib/desktop";
 import { cn } from "../lib/utils";
@@ -75,6 +98,360 @@ import { SaveError } from "@/components/ui/save-error";
 
 function openErrorCode(err: unknown): string | null {
   return err instanceof ApiError ? err.code : null;
+}
+
+interface OpenedWorkspaceBarProps {
+  config: ProjectConfig;
+  renaming: boolean;
+  renamingSubmitting: boolean;
+  renameValue: string;
+  renameError: string | null;
+  renameInputRef: RefObject<InputRef | null>;
+  currentShelfBook: ProjectListBook | null;
+  setRenameValue: Dispatch<SetStateAction<string>>;
+  handleRenameSubmit: () => Promise<void>;
+  cancelRename: () => void;
+  startRename: () => void;
+  setExportOpen: Dispatch<SetStateAction<boolean>>;
+  setDeleteTarget: Dispatch<SetStateAction<BookDeleteTarget | null>>;
+}
+
+function OpenedWorkspaceBar({
+  config,
+  renaming,
+  renamingSubmitting,
+  renameValue,
+  renameError,
+  renameInputRef,
+  currentShelfBook,
+  setRenameValue,
+  handleRenameSubmit,
+  cancelRename,
+  startRename,
+  setExportOpen,
+  setDeleteTarget,
+}: OpenedWorkspaceBarProps) {
+  return (
+    <div className="mt-4 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3">
+      <div className="flex items-center gap-3">
+        <BookOutlined className="shrink-0 text-xl text-primary" />
+        {renaming ? (
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <Input
+              ref={renameInputRef}
+              value={renameValue}
+              onChange={(e) => setRenameValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  void handleRenameSubmit();
+                } else if (e.key === "Escape") {
+                  cancelRename();
+                }
+              }}
+              onBlur={() => void handleRenameSubmit()}
+              maxLength={60}
+              disabled={renamingSubmitting}
+              aria-label="重命名书名"
+            />
+          </div>
+        ) : (
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium text-foreground">{config.name}</p>
+            <p className="text-xs text-muted-foreground">已打开</p>
+          </div>
+        )}
+        {!renaming && (
+          <>
+            <Button size="small" className="shrink-0" onClick={() => setExportOpen(true)}>
+              <DownloadOutlined className="text-sm" />
+              导出
+            </Button>
+            <Button size="small" className="shrink-0" onClick={startRename}>
+              <EditOutlined className="text-sm" />
+              重命名
+            </Button>
+            {currentShelfBook !== null && (
+              <Button
+                size="small"
+                className="shrink-0"
+                onClick={() => setDeleteTarget(currentShelfBook)}
+              >
+                <DeleteOutlined className="text-sm" />
+                删除
+              </Button>
+            )}
+            <Button
+              type="primary"
+              size="small"
+              className="shrink-0"
+              onClick={() => navigate(WORKSPACE_ENTRY_PATH[config.kind])}
+            >
+              继续创作
+            </Button>
+          </>
+        )}
+      </div>
+      {renaming && renameError && (
+        <SaveError className="mt-1">{renameError}</SaveError>
+      )}
+    </div>
+  );
+}
+
+interface NovelShelfSectionProps {
+  shelfLoading: boolean;
+  shelfError: boolean;
+  partitions: Record<WorkspaceKind, ProjectListBook[]>;
+  config: ProjectConfig | null;
+  openedBadge: ReactNode;
+  createOpen: boolean;
+  submitting: boolean;
+  showPathForm: boolean;
+  path: string;
+  pathError: string | null;
+  bridge: ReturnType<typeof desktopBridge>;
+  renderCreateBookForm: (className: string) => ReactNode;
+  toggleCreateForm: () => void;
+  setDeleteTarget: Dispatch<SetStateAction<BookDeleteTarget | null>>;
+  handleOpenBook: (path: string, kind: WorkspaceKind) => Promise<void>;
+  setShowPathForm: Dispatch<SetStateAction<boolean>>;
+  setPath: Dispatch<SetStateAction<string>>;
+  handleOpenPath: (e: FormEvent) => Promise<void>;
+  handleBrowse: () => Promise<void>;
+}
+
+function NovelShelfSection({
+  shelfLoading,
+  shelfError,
+  partitions,
+  config,
+  openedBadge,
+  createOpen,
+  submitting,
+  showPathForm,
+  path,
+  pathError,
+  bridge,
+  renderCreateBookForm,
+  toggleCreateForm,
+  setDeleteTarget,
+  handleOpenBook,
+  setShowPathForm,
+  setPath,
+  handleOpenPath,
+  handleBrowse,
+}: NovelShelfSectionProps) {
+  return (
+    <section className="mt-6">
+      <Typography.Title level={5}>{WORKSPACE_SECTION_TITLE.novel}</Typography.Title>
+      <div className="mt-3 rounded-lg border border-dashed border-border bg-card px-6 py-6">
+        {shelfLoading ? (
+          <div className="py-2">
+            <div className={cn(skeletonClass, "mx-auto h-6 w-2/3")} />
+            <div className={cn(skeletonClass, "mx-auto mt-2 h-4 w-1/2")} />
+            <div className="mt-5 space-y-2">
+              <div className={cn(skeletonClass, "h-10 rounded-lg")} />
+              <div className={cn(skeletonClass, "h-10 rounded-lg")} />
+            </div>
+          </div>
+        ) : partitions.novel.length > 0 ? (
+          <>
+            <ul className="divide-y divide-hairline-soft overflow-hidden rounded-lg border border-border">
+              {partitions.novel.map((book) => {
+                const isCurrent = isCurrentBook(book, config);
+                return (
+                  <li key={book.path}>
+                    <div
+                      className={cn(
+                        "flex w-full items-center gap-1 px-3 py-2.5 transition-colors hover:bg-muted",
+                        isCurrent && "bg-primary/10 ring-1 ring-primary/30 ring-inset",
+                      )}
+                    >
+                      <button
+                        type="button"
+                        title={
+                          isCurrent ? `继续创作《${book.name}》` : `打开《${book.name}》`
+                        }
+                        onClick={() => {
+                          if (isCurrent) navigate(WORKSPACE_ENTRY_PATH[book.kind]);
+                          else void handleOpenBook(book.path, book.kind);
+                        }}
+                        className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                      >
+                        <BookOutlined className="shrink-0 text-base text-muted-foreground/60" />
+                        <span className="min-w-0 flex-1 truncate text-sm text-foreground">
+                          {book.name}
+                        </span>
+                        {isCurrent && openedBadge}
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          {formatRelativeTime(book.updatedAt)}
+                        </span>
+                      </button>
+                      <Button
+                        color="danger"
+                        variant="text"
+                        size="small"
+                        className="shrink-0"
+                        title="删除书籍"
+                        aria-label="删除书籍"
+                        icon={<DeleteOutlined />}
+                        onClick={() => setDeleteTarget(book)}
+                      />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="mt-4 border-t border-border pt-3">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="rounded-md border border-border px-2.5 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  onClick={() => toggleCreateForm()}
+                >
+                  {createOpen ? "收起" : "新建一本…"}
+                </button>
+              </div>
+              {createOpen && renderCreateBookForm("mt-2 flex flex-col gap-2 text-left")}
+            </div>
+          </>
+        ) : shelfError ? (
+          <p className="py-6 text-center text-sm text-muted-foreground">
+            书架加载失败，重试后可查看书籍或新建
+          </p>
+        ) : (
+          <>
+            <p className="text-base font-semibold text-foreground">还没有书，先创建一本</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              每本书一个独立目录（books/书名/），写作数据互不干扰
+            </p>
+            {renderCreateBookForm("mx-auto mt-5 flex max-w-xs flex-col gap-2")}
+            <p className="mt-2 text-center text-xs text-muted-foreground">
+              创建于 创作根/books/书名/ 目录
+            </p>
+          </>
+        )}
+
+        <div className="mt-4 border-t border-border pt-3">
+          <button
+            type="button"
+            className="rounded-md border border-border px-2.5 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            onClick={() => setShowPathForm((v) => !v)}
+          >
+            {showPathForm ? "收起" : "打开其他路径…"}
+          </button>
+          {showPathForm && (
+            <form onSubmit={handleOpenPath} className="mt-2 flex flex-col gap-2 text-left">
+              <div className="flex items-center gap-2">
+                <div className="flex-1">
+                  <Input
+                    value={path}
+                    onChange={(e) => setPath(e.target.value)}
+                    placeholder="/absolute/path/to/project（须含 project.json）"
+                    disabled={submitting}
+                  />
+                </div>
+                {bridge !== null && (
+                  <Button disabled={submitting} onClick={() => void handleBrowse()}>
+                    浏览…
+                  </Button>
+                )}
+              </div>
+              <div>
+                <Button htmlType="submit" disabled={submitting}>
+                  打开
+                </Button>
+              </div>
+              {pathError && <SaveError>{pathError}</SaveError>}
+            </form>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+interface PracticeShelfSectionProps {
+  shelfLoading: boolean;
+  shelfError: boolean;
+  practiceCards: PracticeAuthorCard[];
+  config: ProjectConfig | null;
+  openedBadge: ReactNode;
+  submitting: boolean;
+  bookshelf: ProjectList | null;
+  practiceSampleCount: number | null;
+  handleStartPractice: (author: AuthorEntry) => Promise<void>;
+  handleOpenBook: (path: string, kind: WorkspaceKind) => Promise<void>;
+}
+
+function PracticeShelfSection({
+  shelfLoading,
+  shelfError,
+  practiceCards,
+  config,
+  openedBadge,
+  submitting,
+  bookshelf,
+  practiceSampleCount,
+  handleStartPractice,
+  handleOpenBook,
+}: PracticeShelfSectionProps) {
+  return (
+    <section className="mt-6">
+      <Typography.Title level={5}>{WORKSPACE_SECTION_TITLE.practice}</Typography.Title>
+      {shelfLoading ? (
+        <div className="mt-3 space-y-2">
+          <div className={cn(skeletonClass, "h-16 rounded-lg")} />
+          <div className={cn(skeletonClass, "h-16 rounded-lg")} />
+        </div>
+      ) : shelfError ? (
+        <p className="mt-3 text-sm text-muted-foreground">加载失败，重试后可查看练习区</p>
+      ) : (
+        <ul className="mt-3 divide-y divide-hairline-soft overflow-hidden rounded-lg border border-border">
+          {practiceCards.map((card) => {
+            const isCurrent =
+              card.workspace !== null && isCurrentBook(card.workspace, config);
+            return (
+              <li key={card.author.id}>
+                <button
+                  type="button"
+                  disabled={submitting || bookshelf === null}
+                  title={
+                    card.workspace === null
+                      ? `开始《${card.author.name}》文风练习`
+                      : `打开《${card.author.name}》文风练习`
+                  }
+                  onClick={() => {
+                    if (card.workspace === null) void handleStartPractice(card.author);
+                    else if (isCurrent) navigate(WORKSPACE_ENTRY_PATH.practice);
+                    else void handleOpenBook(card.workspace.path, card.workspace.kind);
+                  }}
+                  className={cn(
+                    "flex w-full flex-col gap-1 px-3 py-2.5 text-left transition-colors hover:bg-muted",
+                    isCurrent && "bg-primary/10 ring-1 ring-primary/30 ring-inset",
+                  )}
+                >
+                  <span className="flex items-center gap-3">
+                    <span className="min-w-0 flex-1 truncate text-base font-semibold text-foreground">
+                      {card.author.name}
+                    </span>
+                    {isCurrent && openedBadge}
+                  </span>
+                  <span className="w-full truncate text-xs text-muted-foreground">
+                    {card.author.intro}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    {practiceCardStatus(card, isCurrent ? practiceSampleCount : null)}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 export type DashboardMode = "home" | "overview";
@@ -592,254 +969,59 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
         <UnreadableShelfBanner items={unreadable} onRetry={() => void loadBookshelf()} />
 
         {config !== null && (
-          <div className="mt-4 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3">
-            <div className="flex items-center gap-3">
-              <BookOutlined className="shrink-0 text-xl text-primary" />
-              {renaming ? (
-                <div className="flex min-w-0 flex-1 items-center gap-2">
-                  <Input
-                    ref={renameInputRef}
-                    value={renameValue}
-                    onChange={(e) => setRenameValue(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        void handleRenameSubmit();
-                      } else if (e.key === "Escape") {
-                        cancelRename();
-                      }
-                    }}
-                    onBlur={() => void handleRenameSubmit()}
-                    maxLength={60}
-                    disabled={renamingSubmitting}
-                    aria-label="重命名书名"
-                  />
-                </div>
-              ) : (
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-foreground">{config.name}</p>
-                  <p className="text-xs text-muted-foreground">已打开</p>
-                </div>
-              )}
-              {!renaming && (
-                <>
-                  <Button size="small" className="shrink-0" onClick={() => setExportOpen(true)}>
-                    <DownloadOutlined className="text-sm" />
-                    导出
-                  </Button>
-                  <Button size="small" className="shrink-0" onClick={startRename}>
-                    <EditOutlined className="text-sm" />
-                    重命名
-                  </Button>
-                  {currentShelfBook !== null && (
-                    <Button
-                      size="small"
-                      className="shrink-0"
-                      onClick={() => setDeleteTarget(currentShelfBook)}
-                    >
-                      <DeleteOutlined className="text-sm" />
-                      删除
-                    </Button>
-                  )}
-                  <Button
-                    type="primary"
-                    size="small"
-                    className="shrink-0"
-                    onClick={() => navigate(WORKSPACE_ENTRY_PATH[config.kind])}
-                  >
-                    继续创作
-                  </Button>
-                </>
-              )}
-            </div>
-            {renaming && renameError && (
-              <SaveError className="mt-1">{renameError}</SaveError>
-            )}
-          </div>
+          <OpenedWorkspaceBar
+            config={config}
+            renaming={renaming}
+            renamingSubmitting={renamingSubmitting}
+            renameValue={renameValue}
+            renameError={renameError}
+            renameInputRef={renameInputRef}
+            currentShelfBook={currentShelfBook}
+            setRenameValue={setRenameValue}
+            handleRenameSubmit={handleRenameSubmit}
+            cancelRename={cancelRename}
+            startRename={startRename}
+            setExportOpen={setExportOpen}
+            setDeleteTarget={setDeleteTarget}
+          />
         )}
 
         {bookOpenError !== null && <p className="mt-3 text-sm text-error-text">{bookOpenError}</p>}
 
-        <section className="mt-6">
-          <Typography.Title level={5}>{WORKSPACE_SECTION_TITLE.novel}</Typography.Title>
-          <div className="mt-3 rounded-lg border border-dashed border-border bg-card px-6 py-6">
-            {shelfLoading ? (
-              <div className="py-2">
-                <div className={cn(skeletonClass, "mx-auto h-6 w-2/3")} />
-                <div className={cn(skeletonClass, "mx-auto mt-2 h-4 w-1/2")} />
-                <div className="mt-5 space-y-2">
-                  <div className={cn(skeletonClass, "h-10 rounded-lg")} />
-                  <div className={cn(skeletonClass, "h-10 rounded-lg")} />
-                </div>
-              </div>
-            ) : partitions.novel.length > 0 ? (
-              <>
-                <ul className="divide-y divide-hairline-soft overflow-hidden rounded-lg border border-border">
-                  {partitions.novel.map((book) => {
-                    const isCurrent = isCurrentBook(book, config);
-                    return (
-                      <li key={book.path}>
-                        <div
-                          className={cn(
-                            "flex w-full items-center gap-1 px-3 py-2.5 transition-colors hover:bg-muted",
-                            isCurrent && "bg-primary/10 ring-1 ring-primary/30 ring-inset",
-                          )}
-                        >
-                          <button
-                            type="button"
-                            title={
-                              isCurrent ? `继续创作《${book.name}》` : `打开《${book.name}》`
-                            }
-                            onClick={() => {
-                              if (isCurrent) navigate(WORKSPACE_ENTRY_PATH[book.kind]);
-                              else void handleOpenBook(book.path, book.kind);
-                            }}
-                            className="flex min-w-0 flex-1 items-center gap-3 text-left"
-                          >
-                            <BookOutlined className="shrink-0 text-base text-muted-foreground/60" />
-                            <span className="min-w-0 flex-1 truncate text-sm text-foreground">
-                              {book.name}
-                            </span>
-                            {isCurrent && openedBadge}
-                            <span className="shrink-0 text-xs text-muted-foreground">
-                              {formatRelativeTime(book.updatedAt)}
-                            </span>
-                          </button>
-                          <Button
-                            color="danger"
-                            variant="text"
-                            size="small"
-                            className="shrink-0"
-                            title="删除书籍"
-                            aria-label="删除书籍"
-                            icon={<DeleteOutlined />}
-                            onClick={() => setDeleteTarget(book)}
-                          />
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-                <div className="mt-4 border-t border-border pt-3">
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      className="rounded-md border border-border px-2.5 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                      onClick={() => toggleCreateForm()}
-                    >
-                      {createOpen ? "收起" : "新建一本…"}
-                    </button>
-                  </div>
-                  {createOpen && renderCreateBookForm("mt-2 flex flex-col gap-2 text-left")}
-                </div>
-              </>
-            ) : shelfError ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">
-                书架加载失败，重试后可查看书籍或新建
-              </p>
-            ) : (
-              <>
-                <p className="text-base font-semibold text-foreground">还没有书，先创建一本</p>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  每本书一个独立目录（books/书名/），写作数据互不干扰
-                </p>
-                {renderCreateBookForm("mx-auto mt-5 flex max-w-xs flex-col gap-2")}
-                <p className="mt-2 text-center text-xs text-muted-foreground">
-                  创建于 创作根/books/书名/ 目录
-                </p>
-              </>
-            )}
+        <NovelShelfSection
+          shelfLoading={shelfLoading}
+          shelfError={shelfError}
+          partitions={partitions}
+          config={config}
+          openedBadge={openedBadge}
+          createOpen={createOpen}
+          submitting={submitting}
+          showPathForm={showPathForm}
+          path={path}
+          pathError={pathError}
+          bridge={bridge}
+          renderCreateBookForm={renderCreateBookForm}
+          toggleCreateForm={toggleCreateForm}
+          setDeleteTarget={setDeleteTarget}
+          handleOpenBook={handleOpenBook}
+          setShowPathForm={setShowPathForm}
+          setPath={setPath}
+          handleOpenPath={handleOpenPath}
+          handleBrowse={handleBrowse}
+        />
 
-            <div className="mt-4 border-t border-border pt-3">
-              <button
-                type="button"
-                className="rounded-md border border-border px-2.5 py-1 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                onClick={() => setShowPathForm((v) => !v)}
-              >
-                {showPathForm ? "收起" : "打开其他路径…"}
-              </button>
-              {showPathForm && (
-                <form onSubmit={handleOpenPath} className="mt-2 flex flex-col gap-2 text-left">
-                  <div className="flex items-center gap-2">
-                    <div className="flex-1">
-                      <Input
-                        value={path}
-                        onChange={(e) => setPath(e.target.value)}
-                        placeholder="/absolute/path/to/project（须含 project.json）"
-                        disabled={submitting}
-                      />
-                    </div>
-                    {bridge !== null && (
-                      <Button disabled={submitting} onClick={() => void handleBrowse()}>
-                        浏览…
-                      </Button>
-                    )}
-                  </div>
-                  <div>
-                    <Button htmlType="submit" disabled={submitting}>
-                      打开
-                    </Button>
-                  </div>
-                  {pathError && <SaveError>{pathError}</SaveError>}
-                </form>
-              )}
-            </div>
-          </div>
-        </section>
-
-        <section className="mt-6">
-          <Typography.Title level={5}>{WORKSPACE_SECTION_TITLE.practice}</Typography.Title>
-          {shelfLoading ? (
-            <div className="mt-3 space-y-2">
-              <div className={cn(skeletonClass, "h-16 rounded-lg")} />
-              <div className={cn(skeletonClass, "h-16 rounded-lg")} />
-            </div>
-          ) : shelfError ? (
-            <p className="mt-3 text-sm text-muted-foreground">加载失败，重试后可查看练习区</p>
-          ) : (
-            <ul className="mt-3 divide-y divide-hairline-soft overflow-hidden rounded-lg border border-border">
-              {practiceCards.map((card) => {
-                const isCurrent =
-                  card.workspace !== null && isCurrentBook(card.workspace, config);
-                return (
-                  <li key={card.author.id}>
-                    <button
-                      type="button"
-                      disabled={submitting || bookshelf === null}
-                      title={
-                        card.workspace === null
-                          ? `开始《${card.author.name}》文风练习`
-                          : `打开《${card.author.name}》文风练习`
-                      }
-                      onClick={() => {
-                        if (card.workspace === null) void handleStartPractice(card.author);
-                        else if (isCurrent) navigate(WORKSPACE_ENTRY_PATH.practice);
-                        else void handleOpenBook(card.workspace.path, card.workspace.kind);
-                      }}
-                      className={cn(
-                        "flex w-full flex-col gap-1 px-3 py-2.5 text-left transition-colors hover:bg-muted",
-                        isCurrent && "bg-primary/10 ring-1 ring-primary/30 ring-inset",
-                      )}
-                    >
-                      <span className="flex items-center gap-3">
-                        <span className="min-w-0 flex-1 truncate text-base font-semibold text-foreground">
-                          {card.author.name}
-                        </span>
-                        {isCurrent && openedBadge}
-                      </span>
-                      <span className="w-full truncate text-xs text-muted-foreground">
-                        {card.author.intro}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {practiceCardStatus(card, isCurrent ? practiceSampleCount : null)}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
+        <PracticeShelfSection
+          shelfLoading={shelfLoading}
+          shelfError={shelfError}
+          practiceCards={practiceCards}
+          config={config}
+          openedBadge={openedBadge}
+          submitting={submitting}
+          bookshelf={bookshelf}
+          practiceSampleCount={practiceSampleCount}
+          handleStartPractice={handleStartPractice}
+          handleOpenBook={handleOpenBook}
+        />
 
         <Dialog
           open={importOpen}
