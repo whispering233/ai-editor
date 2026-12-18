@@ -39,6 +39,159 @@ function restoreDescription(entry: BackupEntry, workspaceKind: WorkspaceKind): s
   return `${parts.join(" · ")}。将覆盖当前项目数据；覆盖前会自动备份当前状态（可回退）`;
 }
 
+interface BackupRenameState {
+  fileName: string;
+  value: string;
+  saving: boolean;
+  error: string | null;
+}
+
+interface BackupHistoryListProps {
+  backups: BackupEntry[] | null;
+  backupsLoading: boolean;
+  backupsError: string | null;
+  workspaceKind: WorkspaceKind;
+  renaming: BackupRenameState | null;
+  onRetry: () => void;
+  onRenameValueChange: (value: string) => void;
+  onRenameSubmit: () => void;
+  onRenameCancel: () => void;
+  onRenameBlur: () => void;
+  onStartRename: (entry: BackupEntry) => void;
+  onRestore: (entry: BackupEntry) => void;
+}
+
+function BackupHistoryList({
+  backups,
+  backupsLoading,
+  backupsError,
+  workspaceKind,
+  renaming,
+  onRetry,
+  onRenameValueChange,
+  onRenameSubmit,
+  onRenameCancel,
+  onRenameBlur,
+  onStartRename,
+  onRestore,
+}: BackupHistoryListProps) {
+  if (backupsLoading && backups === null) {
+    return (
+      <div className="p-2">
+        <Skeleton active title={false} paragraph={{ rows: 2 }} />
+      </div>
+    );
+  }
+  if (backupsError !== null) {
+    return (
+      <div className="flex items-center justify-between px-2 py-2">
+        <span className="text-xs text-muted-foreground">
+          {backupsError === CLIENT_NETWORK_ERROR ? "无法连接服务" : "备份列表加载失败"}
+        </span>
+        <Button size="small" onClick={onRetry}>
+          重试
+        </Button>
+      </div>
+    );
+  }
+  if (backups !== null && backups.length === 0) {
+    return (
+      <p className="px-2 py-3 text-xs text-muted-foreground">
+        暂无备份，自动备份将在数据变更后按频率生成
+      </p>
+    );
+  }
+  if (backups === null) return null;
+  return (
+    <ul className="divide-y divide-hairline-soft">
+      {backups.map((b) => {
+        const editing = renaming !== null && renaming.fileName === b.fileName;
+        const meta = formatBackupMeta(b, workspaceKind);
+        return (
+          <li key={b.fileName} className="px-2 py-1.5">
+            <div className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-sm" title={b.fileName}>
+                <Typography.Text type="secondary">
+                  {formatBackupTime(b.createdAt)}
+                </Typography.Text>
+                <Tag className="ml-1.5">{BACKUP_KIND_LABELS[b.kind]}</Tag>
+                {!editing && b.name !== undefined ? (
+                  <Typography.Text strong>{b.name}</Typography.Text>
+                ) : null}
+              </span>                        {!editing ? (
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {formatBytes(b.size)}
+                </span>
+              ) : null}
+              {editing ? (
+                <>
+                  <Input
+                    autoComplete="off"
+                    size="small"
+                    value={renaming.value}
+                    onChange={(e) => onRenameValueChange(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") onRenameSubmit();
+                      else if (e.key === "Escape") onRenameCancel();
+                    }}
+                    onBlur={onRenameBlur}
+                    maxLength={MAX_BACKUP_NAME_LENGTH}
+                    disabled={renaming.saving}
+                    autoFocus
+                    aria-label="备份新名称"
+                    style={{ width: 144 }}
+                  />
+                  <Button
+                    color="default" variant="text"
+                    size="small"
+                    onClick={onRenameSubmit}
+                    disabled={renaming.saving}
+                    loading={renaming.saving}
+                    onMouseDown={(e) => e.preventDefault()}
+                    aria-label="确认重命名"
+                    title="确认（Enter）"
+                    icon={<CheckOutlined />}
+                  />
+                  <Button
+                    color="default" variant="text"
+                    size="small"
+                    onClick={onRenameCancel}
+                    disabled={renaming.saving}
+                    onMouseDown={(e) => e.preventDefault()}
+                    aria-label="取消重命名"
+                    title="取消（Esc）"
+                    icon={<CloseOutlined />}
+                  />
+                </>
+              ) : (
+                <>
+                  <Button
+                    color="default" variant="text"
+                    size="small"
+                    onClick={() => onStartRename(b)}
+                    aria-label={`重命名备份 ${formatBackupTime(b.createdAt)}`}
+                    title="重命名"
+                    icon={<EditOutlined />}
+                  />
+                  <Button size="small" onClick={() => onRestore(b)}>
+                    加载
+                  </Button>
+                </>
+              )}
+            </div>
+            <p className="mt-0.5 truncate text-xs text-muted-foreground" title={meta}>
+              {meta}
+            </p>
+            {editing && renaming.error !== null ? (
+              <FieldError className="mt-1">{renaming.error}</FieldError>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function AutoBackupPanel() {
   const showToast = useUiStore((s) => s.showToast);
   const showError = useUiStore((s) => s.showError);
@@ -57,12 +210,7 @@ export function AutoBackupPanel() {
   const [backupNowRunning, setBackupNowRunning] = useState(false);
   const [restoreTarget, setRestoreTarget] = useState<BackupEntry | null>(null);
   const [backupName, setBackupName] = useState("");
-  const [renaming, setRenaming] = useState<{
-    fileName: string;
-    value: string;
-    saving: boolean;
-    error: string | null;
-  } | null>(null);
+  const [renaming, setRenaming] = useState<BackupRenameState | null>(null);
   const renamingRef = useRef(renaming);
   renamingRef.current = renaming;
 
@@ -240,124 +388,31 @@ export function AutoBackupPanel() {
         <div className="mt-3">
           <p className="mb-1 text-xs font-semibold text-muted-foreground">历史备份</p>
           <div className="overflow-hidden rounded-lg border border-border">
-            {backupsLoading && backups === null ? (
-              <div className="p-2">
-                <Skeleton active title={false} paragraph={{ rows: 2 }} />
-              </div>
-            ) : backupsError !== null ? (
-              <div className="flex items-center justify-between px-2 py-2">
-                <span className="text-xs text-muted-foreground">
-                  {backupsError === CLIENT_NETWORK_ERROR ? "无法连接服务" : "备份列表加载失败"}
-                </span>
-                <Button size="small" onClick={() => void loadBackups()}>
-                  重试
-                </Button>
-              </div>
-            ) : backups !== null && backups.length === 0 ? (
-              <p className="px-2 py-3 text-xs text-muted-foreground">
-                暂无备份，自动备份将在数据变更后按频率生成
-              </p>
-            ) : backups !== null ? (
-              <ul className="divide-y divide-hairline-soft">
-                {backups.map((b) => {
-                  const editing = renaming !== null && renaming.fileName === b.fileName;
-                  const meta = formatBackupMeta(b, workspaceKind);
-                  return (
-                    <li key={b.fileName} className="px-2 py-1.5">
-                      <div className="flex items-center gap-2">
-                        <span className="min-w-0 flex-1 truncate text-sm" title={b.fileName}>
-                          <Typography.Text type="secondary">
-                            {formatBackupTime(b.createdAt)}
-                          </Typography.Text>
-                          <Tag className="ml-1.5">{BACKUP_KIND_LABELS[b.kind]}</Tag>
-                          {!editing && b.name !== undefined ? (
-                            <Typography.Text strong>{b.name}</Typography.Text>
-                          ) : null}
-                        </span>                        {!editing ? (
-                          <span className="shrink-0 text-xs text-muted-foreground">
-                            {formatBytes(b.size)}
-                          </span>
-                        ) : null}
-                        {editing ? (
-                          <>
-                            <Input
-                              autoComplete="off"
-                              size="small"
-                              value={renaming.value}
-                              onChange={(e) =>
-                                setRenaming((r) =>
-                                  r === null ? r : { ...r, value: e.target.value, error: null },
-                                )
-                              }
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") void handleRenameSubmit();
-                                else if (e.key === "Escape") setRenaming(null);
-                              }}
-                              onBlur={() => {
-                                if (!renamingRef.current?.saving) setRenaming(null);
-                              }}
-                              maxLength={MAX_BACKUP_NAME_LENGTH}
-                              disabled={renaming.saving}
-                              autoFocus
-                              aria-label="备份新名称"
-                              style={{ width: 144 }}
-                            />
-                            <Button
-                              color="default" variant="text"
-                              size="small"
-                              onClick={() => void handleRenameSubmit()}
-                              disabled={renaming.saving}
-                              loading={renaming.saving}
-                              onMouseDown={(e) => e.preventDefault()}
-                              aria-label="确认重命名"
-                              title="确认（Enter）"
-                              icon={<CheckOutlined />}
-                            />
-                            <Button
-                              color="default" variant="text"
-                              size="small"
-                              onClick={() => setRenaming(null)}
-                              disabled={renaming.saving}
-                              onMouseDown={(e) => e.preventDefault()}
-                              aria-label="取消重命名"
-                              title="取消（Esc）"
-                              icon={<CloseOutlined />}
-                            />
-                          </>
-                        ) : (
-                          <>
-                            <Button
-                              color="default" variant="text"
-                              size="small"
-                              onClick={() =>
-                                setRenaming({
-                                  fileName: b.fileName,
-                                  value: b.name ?? "",
-                                  saving: false,
-                                  error: null,
-                                })
-                              }
-                              aria-label={`重命名备份 ${formatBackupTime(b.createdAt)}`}
-                              title="重命名"
-                              icon={<EditOutlined />}
-                            />
-                            <Button size="small" onClick={() => setRestoreTarget(b)}>
-                              加载
-                            </Button>
-                          </>
-                        )}
-                      </div>
-                      <p className="mt-0.5 truncate text-xs text-muted-foreground" title={meta}>
-                        {meta}
-                      </p>
-                      {editing && renaming.error !== null ? (
-                        <FieldError className="mt-1">{renaming.error}</FieldError>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : null}
+            <BackupHistoryList
+              backups={backups}
+              backupsLoading={backupsLoading}
+              backupsError={backupsError}
+              workspaceKind={workspaceKind}
+              renaming={renaming}
+              onRetry={() => void loadBackups()}
+              onRenameValueChange={(value) =>
+                setRenaming((r) => (r === null ? r : { ...r, value, error: null }))
+              }
+              onRenameSubmit={() => void handleRenameSubmit()}
+              onRenameCancel={() => setRenaming(null)}
+              onRenameBlur={() => {
+                if (!renamingRef.current?.saving) setRenaming(null);
+              }}
+              onStartRename={(entry) =>
+                setRenaming({
+                  fileName: entry.fileName,
+                  value: entry.name ?? "",
+                  saving: false,
+                  error: null,
+                })
+              }
+              onRestore={(entry) => setRestoreTarget(entry)}
+            />
           </div>
         </div>
       )}

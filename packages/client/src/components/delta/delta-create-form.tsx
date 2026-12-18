@@ -31,6 +31,60 @@ const OP_OPTION_LABEL: Record<DeltaOp, string> = {
   remove: "移除",
 };
 
+function DeltaTargetPicker({
+  targetType,
+  targetId,
+  entityType,
+  entityList,
+  entityListError,
+  onRetry,
+  onSelectTarget,
+}: {
+  targetType: string;
+  targetId: string;
+  entityType: EntityType;
+  entityList: EntitySummary[] | null;
+  entityListError: string | null;
+  onRetry: () => void;
+  onSelectTarget: (value: string) => void;
+}) {
+  if (targetType === "") {
+    return <p className="py-1 text-xs text-muted-foreground">请先选择目标类型</p>;
+  }
+  if (entityListError !== null) {
+    return (
+      <div className="flex items-center gap-2 text-xs text-error-text">
+        <span>{loadErrorText(entityListError, "实体列表加载失败")}</span>
+        <Button size="small" onClick={onRetry}>
+          重试
+        </Button>
+      </div>
+    );
+  }
+  if (entityList === null) {
+    return <p className="py-1 text-xs text-muted-foreground">加载中…</p>;
+  }
+  if (entityList.length === 0) {
+    return (
+      <p className="py-1 text-xs text-muted-foreground">
+        暂无{targetTypeLabelOf(entityType)}
+      </p>
+    );
+  }
+  return (
+    <Select
+      className="w-full"
+      value={targetId}
+      onChange={(value) => onSelectTarget(value)}
+      aria-label="目标实体"
+      options={[
+        { value: "", label: `请选择${targetTypeLabelOf(entityType)}` },
+        ...entityList.map((e) => ({ value: e.id, label: e.name })),
+      ]}
+    />
+  );
+}
+
 export function DeltaCreateForm({
   nodeId,
   onCreated,
@@ -189,35 +243,15 @@ export function DeltaCreateForm({
         </div>
         <div>
           <p className="mb-1 text-xs font-medium text-foreground">目标</p>
-          {targetType === "" ? (
-            <p className="py-1 text-xs text-muted-foreground">请先选择目标类型</p>
-          ) : entityListError !== null ? (
-            <div className="flex items-center gap-2 text-xs text-error-text">
-              <span>
-                {loadErrorText(entityListError, "实体列表加载失败")}
-              </span>
-              <Button size="small" onClick={() => setEntityListTick((t) => t + 1)}>
-                重试
-              </Button>
-            </div>
-          ) : entityList === null ? (
-            <p className="py-1 text-xs text-muted-foreground">加载中…</p>
-          ) : entityList.length === 0 ? (
-            <p className="py-1 text-xs text-muted-foreground">
-              暂无{targetTypeLabelOf(entityType)}
-            </p>
-          ) : (
-            <Select
-              className="w-full"
-              value={targetId}
-              onChange={(value) => setTargetId(value)}
-              aria-label="目标实体"
-              options={[
-                { value: "", label: `请选择${targetTypeLabelOf(entityType)}` },
-                ...entityList.map((e) => ({ value: e.id, label: e.name })),
-              ]}
-            />
-          )}
+          <DeltaTargetPicker
+            targetType={targetType}
+            targetId={targetId}
+            entityType={entityType}
+            entityList={entityList}
+            entityListError={entityListError}
+            onRetry={() => setEntityListTick((t) => t + 1)}
+            onSelectTarget={setTargetId}
+          />
         </div>
       </div>
 

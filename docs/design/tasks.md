@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T04 拆分两处 4 层嵌套三元
-- **目标**：`delta-create-form.tsx`「目标」分支链与 `auto-backup-panel.tsx`「历史备份」分支链不再有 ≥4 层嵌套三元，改为模块级具名 helper / 纯返回 JSX 的 render 函数，行为/DOM/aria/事件/样式/文案零变化。
-- **改动范围**：`packages/client/src/components/delta/delta-create-form.tsx`、`packages/client/src/components/settings/auto-backup-panel.tsx`；不改其它文件（含测试）。
-- **依赖**：无
-- **验收**：
-  1. 两文件内不再存在 ≥4 层嵌套 ConditionalExpression（AST 扫描）；拆分采用模块级具名组件或 `renderX(...)` 纯 JSX 函数，禁止在父组件体内定义子组件再以 `<Inner/>` 渲染（避免 `autoFocus` 输入重挂载）；`frequencyValue` 的 2 层三元不纳入。
-  2. `pnpm --filter @whispering233/ai-editor-client test` 全绿（含 `comment-ledger` / `design-discipline`）；`pnpm typecheck`、`pnpm lint`、`pnpm -r build` 全绿。
-  3. `git diff --name-only` 仅限上述 2 个文件；无新增注释，无行为/文案/DOM 差异。
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/ui/DESIGN-rules.md`、`docs/design/build.md`「质量门」
-
 ### T05 Dashboard 子块抽取
 - **目标**：`Dashboard` 主组件体（当前 953 行）在同文件内抽 ≥2 个模块级具名子组件/渲染函数，主函数体减少 ≥150 行；行为/DOM/样式/文案/顺序零变化。
 - **改动范围**：`packages/client/src/pages/Dashboard.tsx`；不改其它文件（含测试）。
