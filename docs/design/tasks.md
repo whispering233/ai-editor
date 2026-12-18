@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T03 UI / Research / 引用盲区纠错
-- **目标**：`docs/ui` 契约、`docs/research` 事实偏差与 `AGENTS.md` / `index.html` 失效测试名引用清零；不改行为代码。
-- **改动范围**：`docs/ui/DESIGN-pages.md`、`docs/ui/DESIGN-layout-components.md`、`docs/research/10-novel-analysis.md`、`docs/research/11-inline-completion.md`、`docs/research/13-overview-page.md`、`docs/research/20-ui-scale.md`、`AGENTS.md`（仅替换失效测试名）、`packages/client/index.html`（仅注释文字）；不改其它文件。
-- **依赖**：无
-- **验收**：
-  1. UI/Research 校正：`context-inspector` 刷新按钮位置与形态/摘要行/轮行与现行组件一致；`book-delete-dialog` 改「两行后果」；`export-book-dialog` 补章区间控件与「项目规则/提示词（若有）」caption；`command-palette` 改单一错误条；`cloud-backup-panel` 自动推送说明与 T01/T02 同口径；research 20 去掉不存在的 `test-project/*.mjs` 引用并注明原脚本未入库；research 11 头部状态改已测 B 臂、C 臂预算归属 24 次为总预算、中位数改 14.0s/160；research 13 `storyConcept` 上限按现行 5000 并保留原 1000 字历史理由；research 10 字体串与自建三表 246 条按现行事实注明（保留实证日期与过程记录）。
-  2. 引用修复：`AGENTS.md` 三处测试名改为现存测试（`lib/small-units.test.ts`、`domain-models.test.ts`、`components/settings/settings-snapshot-wiring.test.ts`），`AGENTS.md` 仍 ≤200 行；`packages/client/index.html` 注释同步为 `lib/small-units.test.ts` 且不改脚本行为；`DESIGN-layout-components.md` ≤500 行。
-  3. `pnpm --filter @whispering233/ai-editor-client exec vitest run src/docs-ledger.test.ts src/comment-ledger.test.ts src/lib/small-units.test.ts src/design-discipline.test.ts` 全绿；`git diff --name-only` 仅限上述 8 个文件。
-- **回滚**：`git revert <sha>`；纯文档/注释，无迁移
-- **参考**：`docs/ui/DESIGN-pages.md`、`docs/ui/DESIGN-layout-components.md`、`docs/research/11-inline-completion.md`、`docs/research/20-ui-scale.md`
-
 ### T04 拆分两处 4 层嵌套三元
 - **目标**：`delta-create-form.tsx`「目标」分支链与 `auto-backup-panel.tsx`「历史备份」分支链不再有 ≥4 层嵌套三元，改为模块级具名 helper / 纯返回 JSX 的 render 函数，行为/DOM/aria/事件/样式/文案零变化。
 - **改动范围**：`packages/client/src/components/delta/delta-create-form.tsx`、`packages/client/src/components/settings/auto-backup-panel.tsx`；不改其它文件（含测试）。
