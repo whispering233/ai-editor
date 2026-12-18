@@ -70,7 +70,7 @@
 | GET | `/api/v1/hook/expected` | 伏笔专用只读（本章待回收） |
 | GET | `/api/v1/hook/written-unresolved` | 伏笔专用只读（已写未回收） |
 
-### 章正文（[110-api-manuscript.md](./110-api-manuscript.md))
+### 章正文（[110-api-manuscript.md](./110-api-manuscript.md)）
 
 | 方法 | 路径 | 文档 |
 | :--- | :--- | :--- |

@@ -201,7 +201,7 @@ type DeductionAnchor =
 // Res data
 {
   alreadyPromoted: boolean,                                            // true = 幂等命中，本次未写任何东西
-  promoted: [{ draftId, name, createdNodeIds: string[], volumeId }],  // 从链首到本 draft（含上游连带）
+  promoted: [{ draftId, name, createdNodeIds: string[], volumeId }],  // 落地清单：从链首到本 draft（含上游连带）；alreadyPromoted=true 时仅含 target 一项
   nodes: [...]                                                         // 落地后的节点投影
 }
 // 400 DEDUCTION_ANCHOR_BROKEN —— 链上任一环锚点解析失败（上游 draft 已删 / 起点章已 purge / 卷已删），

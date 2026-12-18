@@ -19,7 +19,7 @@
 > **三态判定**（`docs/design/40-cloud-sync.md` §3）：`云端有更新` = 云端文件集合 ≠ `lastSeenCloudFiles`（**不看时间戳**；集合只计可解析备份名，`.tmp-*` 等不参与）；
 > **职责分离**：云端**永不创建备份**；自动路径（定时 / 关闭项目）在 `local.backupStale === true` 时**跳过不推**（不写 `lastAutoPushError`）；用户主动同步时由 `cloud-stale-backup-dialog` 二选一（立即手动备份并推送 / 上传旧备份）。
 >
-> **自动推送**：不新起定时器，挂在自动备份 tick 链上——自动备份频率开启时按备份频率 tick，频率关闭则不排程（自动推送随之停用，见 `40-cloud-sync.md` §5）；节流基准 = `cloud.json` 的 `lastAutoPushAt`（仅自动路径推进）；失败只记 `lastAutoPushError` + 日志，不弹窗不阻塞（见 `docs/design/40-cloud-sync.md` §5）。
+> **自动推送**：不新起定时器，挂在自动备份 tick 链上——自动备份频率开启时按备份频率 tick，频率关闭则定时自动推送不排程（手动备份成功与关闭项目仍按 `40-cloud-sync.md` §5 各触发一次）；节流基准 = `cloud.json` 的 `lastAutoPushAt`（仅自动路径推进）；失败只记 `lastAutoPushError` + 日志，不弹窗不阻塞（见 `docs/design/40-cloud-sync.md` §5）。
 >
 > `本机有改动` = 创作数据 mtime 晚于 `lastSyncAt`（**不含 `.backups/`**；`data.db`/`-wal` 比较带 1s 容差——checkpoint 会刷新其 mtime，其余文件**严格比较**）；无同步记录 ⇒ 本机按「有改动」、云端有份按「有更新」⇒ `conflict`（保守）。
 
@@ -163,9 +163,7 @@
 1. 定位云端书目录：`cloud.json` 缓存 `dirName` 走快路径 → `PROPFIND` 404 时回退扫描根目录、按目录名后缀 `-<projectId>` 匹配并修正缓存；目录不存在 → `MKCOL` 幂等创建
 2. 清理遗留 `.tmp-*` → 列目录取 head → **冲突检测**（head 存在且 ≠ `lastPushedFileName` → 无 `force` 时 409 `CLOUD_CONFLICT`）
 3. **体积检查**：zip > `MAX_CLOUD_FILE_BYTES`（云盘单文件上限）→ 400 `CLOUD_BACKUP_TOO_LARGE`（不等服务器回 413）
-4. `PUT` 到 `.tmp-<正式文件名>` → `MOVE` 成正式名（**正式名下永远是完整包**）；`MOVE` 带 **`Overwrite: T`**——
-   **同一份重推幂等覆盖**（用户连点、上次清理失败再推，否则目标已存在会 412 卡死）；跨机器同名冲突由 head 判定拦在前面，
-   不靠 `MOVE` 412 兜底
+4. 云端已有同名且同大小的备份 → **跳过上传**（幂等，省配额）；否则 `PUT` 到 `.tmp-<正式文件名>` → `MOVE` 成正式名（**正式名下永远是完整包**）；`MOVE` 带 **`Overwrite: T`**，遇 `409`/`412` 时先删除目标再重试一次（坚果云即使带 `Overwrite: T` 仍可能回 `409 DuplicateName`）；跨机器同名冲突仍由 head 判定拦在前面
 5. 更新 `lastPushedFileName` / `lastSeenHeadFileName` / `lastSyncAt` / `lastSeenCloudFiles`（`baseEntries` 不写——会话不进包）
 6. **保留策略**：只保留最近 `MAX_CLOUD_BACKUPS` 份 + **带用户标签的永不清理** + 只删「能解析出时间戳」的份（`.tmp-` 垃圾由第 2 步清理，不属保留策略）；**只在推送成功后执行**，清理失败不阻塞推送
 

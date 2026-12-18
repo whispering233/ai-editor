@@ -28,7 +28,7 @@
                                   //   message trim 后为空 → 400 VALIDATION_ERROR
                                   //   预览 / 浏览走 GET /chat/sessions/:id/messages?leaf= 与 GET /chat/sessions/:id/branches
   context?: {
-    focus_entity_type?: string;  // 当前聚焦的实体类型（注入本轮上下文）
+    focus_entity_type?: string;  // 当前聚焦的实体类型（仅客户端展示用；服务端不读取，注入的实体类型取自实体行）
     focus_entity_id?: string;    // 当前聚焦的实体 ID
     focus_node_id?: string;      // 当前聚焦的大纲节点 ID
     focus_deduction?: boolean;   // true = 注入「推演边界集合」段（大纲组页面悬浮「问 AI」触发）：
@@ -172,7 +172,7 @@
 
 **客户端解析约束**：本端点返回 POST + SSE，浏览器原生 `EventSource` 只支持 GET，客户端必须用 `fetch` + `ReadableStream` 自写 SSE 解析（client），并处理：跨 chunk 的 `data:` 行拼接、注释行（`:` 开头）跳过、多行 data 合并。
 
-**取消语义**：SSE 断开（浏览器刷新/断网）即触发全链路取消——服务端 `AgentSession.abort()` 终止在途模型请求、工具执行与重试退避；未确认提案按会话作废。断开检测三路并用：`stream.onAbort` + `c.req.raw` 的 close/error 监听 + 心跳写失败。客户端重连后提示「上次会话已取消」，并建议 60s 无事件即自行判定断连。
+**取消语义**：SSE 断开（浏览器刷新/断网）即触发全链路取消——服务端 `AgentSession.abort()` 终止在途模型请求、工具执行与重试退避；未确认提案全部清空（项目级内存提案仓全量清空，不限当前会话）。断开检测三路并用：`stream.onAbort` + `c.req.raw` 的 close/error 监听 + 心跳写失败。客户端重连后提示「上次会话已取消」，并建议 60s 无事件即自行判定断连。
 
 **用户主动停止走同一条链路**：客户端 abort 请求 ⇒ 上面的断开检测，因此服务端**不会再下发 `agent_end` 帧**（流已关）。收尾由客户端本地完成（复位流式态、清空运行态工具表与未确认提案、保留已生成正文，见 `../ui/DESIGN-layout-components.md` `chat-stop`）。服务端在流收尾的 `finally` 里 `store.clear()` 并注销在途登记 ⇒ **停止后立刻重发可能收到 409 `CHAT_BUSY`**（同项目单在途流，与下面「并发约束」同一个错误码）。
 
@@ -257,7 +257,7 @@ leaf?: string;               // 可选：按该条目为叶子投影历史（只
 }
 // **缺省只返回活动分支**（`SessionManager.getBranch()`：从当前叶子上溯，**不做 compaction 裁剪**——压缩前的消息仍留在历史里），
 // 不是整份文件 —— 编辑重发 / 重新生成留下的旁支（旧 user 消息 + 旧回答）不出现；顺序 = 分支上的时间升序。
-// `?leaf=` 时返回该叶子的分支（只读预览），**不改变活动 leaf**；预览响应的 `contextUsage` 省略（占用百分比是活动上下文指标），
+// `?leaf=` 时返回该叶子的分支（只读预览），**不改变活动 leaf**；非活动分支预览的 `contextUsage` 省略（占用百分比是活动上下文指标；`leaf` 等于活动 leaf 时仍返回），
 // `usage` 仍按全文件累计。`branchPoints` 只按 user 消息聚合：一条提问的其它版本 / 其它回答都表现为 sibling user 消息的子树；
 // alternatives 不含当前版本。预览只用于识别分支，不作为事实源。
 // 会话列表的 `messageCount` / `lastMessage` 同口径（见 `docs/design/30-agent-loop.md` §4）；预览不改变它们。

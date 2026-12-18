@@ -7,32 +7,32 @@
 AI **不能直接修改数据**，而是通过 `propose_*` 工具向用户提案，用户在 GUI 中审阅后确认。
 
 > **返回语义**：`propose_*` 的 tool result `content` 仅返回「提案已发出」提示（proposal_id + 一句话摘要），**不含预览细节**——避免 LLM 误以为提案已生效而重复提案；完整预览放在同一次调用的 `result.details`（`{ proposal_id, type, preview }`），随 SSE `tool_execution_end` 帧推给 GUI（见 [80-api-chat.md](./80-api-chat.md)）。
-> 实现：`propose_add_delta` 拒绝 `character` 的已移除字段（`status` / `abilities`，白名单单源 = shared `constants/delta.ts` 的 `REMOVED_CHARACTER_FIELDS`）与不可变字段（`role` / `description`，见 `../db/10-db-novel.md`「人物 data 分层」）；`delta_records.description`（NOT NULL）在确认后由执行器取 `proposal.summary`。
+> 实现：`propose_add_delta` 拒绝 `character` 的已移除字段（`status` / `abilities`，白名单单源 = shared `constants/delta.ts` 的 `REMOVED_CHARACTER_FIELDS`）与不可变字段（`role` / `description` / `priority`，见 `../db/10-db-novel.md`「人物 data 分层」）；`delta_records.description`（NOT NULL）在确认后由执行器取 `proposal.summary`。
 
 ```typescript
 propose_create_entity(type, name, data)
-  → { proposal_id, preview, conflicts_with? }
+  → { proposal_id, summary }
 
 propose_update_entity(entity_id, patches)
-  → { proposal_id, diff }
+  → { proposal_id, summary }
 
 propose_delete_entity(entity_id)
-  → { proposal_id, cascade_warning }
+  → { proposal_id, summary }
 
 propose_add_relation(source, target, type, metadata?)
   注：type **仅预定义 17 类**（工具 schema = enum）——自定义关系类型由作者在 UI 建立，AI 只能看到、不能创建（有意分层；语法与存储口径见 [40-api-relation.md](./40-api-relation.md)）。**端点对不在该类型的适用矩阵内 → 工具层直接失败**（不生成提案；矩阵单源 = shared `RELATION_TYPE_META[*].endpoints`，与服务端不校验的取舍见 40-api-relation.md）。`metadata` 只写 `{ label?, description? }`（归一函数与服务端同一实现，见 `../db/10-db-novel.md` 关系说明）
 propose_remove_relation(relation_id)
-  → 同上，展示 diff
+  → { proposal_id, summary }
 
 propose_add_delta(node_id, target, changes)
-  → { proposal_id, preview }
+  → { proposal_id, summary }
   node_id **仅章**：卷/场景 → 工具层拒绝（与 POST /delta 同口径）；
   changes 的 field 支持点分嵌套路径（`ability_panel.火系.等级`），嵌套路径仅标量 set/update
 
 propose_outline_node(type, title, parent_id?)
 propose_move_node(node_id, parent_id, order)
 propose_delete_node(node_id)
-  → 同上，展示在大纲树上的位置变化
+  → { proposal_id, summary }（预览见 details，展示在大纲树上的位置变化）
 
 propose_update_outline_node(node_id, patches)
   → 更新**既有**节点的文本：patches = { title?, summary?, result_summary? }（至少一项，
@@ -74,7 +74,7 @@ propose_reorder_timepoints(timepoint_ids)
         用户确认后采用——时间点是语义序的天然载体
 
 propose_create_reference(name, type, tags?, content?, url?)
-  → { proposal_id, preview, conflicts_with? }
+  → { proposal_id, summary }
   用途：AI 读到灵感/素材后建议保存为参考资料（外部素材/灵感笔记）；
     外部检索（web_search / fetch_content）读到值得留存的素材时同样走本工具
   参数说明：type 分类**自由文本**（建议沿用项目内已有分类，缺省 material 写入侧兜底）；

@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T01 API 文档语义纠错
-- **目标**：`docs/api` 已核实的事实错误与契约漂移清零，文档与现行代码/测试一致；不改行为代码。
-- **改动范围**：`docs/api/00-api-index.md`、`docs/api/10-api-project.md`、`docs/api/70-api-trash.md`、`docs/api/80-api-chat.md`、`docs/api/100-api-cloud.md`、`docs/api/140-api-deduction.md`、`docs/api/api-public.md`、`docs/api/tool-calling.md`、`docs/api/tool-calling-auto.md`、`docs/api/tool-calling-proposals-execution.md`；不改其它文件。
-- **依赖**：无
-- **验收**：
-  1. 十处修正逐条落地：`00-api-index` 标题括号 typo；`10-api-project` 返回体字段注释改 `schemaVersion`；`70-api-trash` 单节点 purge 补正文/历史快照/批注清理；`80-api-chat` 的 `focus_entity_type` 标为客户端展示、提案清空改为项目级内存仓全量清空、`?leaf=` 仅非活动分支省略 `contextUsage`；`100-api-cloud` 的 MOVE 步骤写明同名同大小跳过 + 409/412 删除重试、自动推送停用改为仅定时排程停止（手动备份/关闭项目仍触发）；`140-api-deduction` `promoted` 注明幂等命中只返回 target；`api-public` id 前缀表补 `ps-`/`pf-`/`dd-`/`dc-`/`dr-`/`df-`/`ann-`；`tool-calling` coerce 示例 string `null` → `"null"`；`tool-calling-auto` `search_entities` 补 event/timepoint 按 `sort_order`、人物摘要仅 description/motivation 截断；`tool-calling-proposals-execution` 返回形状改 `{ proposal_id, summary }`、不可变字段补 `priority`。
-  2. `pnpm --filter @whispering233/ai-editor-client exec vitest run src/docs-ledger.test.ts src/comment-ledger.test.ts` 全绿；全部文档 ≤500 行；`git diff --name-only` 仅限上述 10 个文件。
-  3. 合同文档继续无历史叙述/日期/版本号/任务代号（docs-ledger 已检查）。
-- **回滚**：`git revert <sha>`；纯文档，无迁移
-- **参考**：`docs/docs-map.md`、`docs/api/00-api-index.md`、`docs/api/80-api-chat.md`、`docs/api/100-api-cloud.md`、`docs/api/tool-calling.md`
-
 ### T02 Design 文档语义纠错
 - **目标**：`docs/design` 已核实的事实与契约矛盾清零，与现行代码/测试一致；不改行为代码。
 - **改动范围**：`docs/design/10-data-model.md`、`docs/design/architecture.md`、`docs/design/20-context.md`、`docs/design/30-agent-loop.md`、`docs/design/40-cloud-sync.md`、`docs/design/60-practice.md`、`docs/design/95-annotations.md`、`docs/design/110-docx-export.md`；不改其它文件。

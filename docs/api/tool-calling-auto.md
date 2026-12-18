@@ -17,14 +17,14 @@ get_entity(type, id)
 
 search_entities(type, query?, filters?, offset?)
   → 匹配的实体列表（名称 + 类型 + 关键字段摘要）
-  query 省略或空串 = 不过滤名称（列出该类型全部实体，按最近更新降序）
+  query 省略或空串 = 不过滤名称（列出该类型全部实体；event / timepoint 恒按 sort_order 升序，其余类型按最近更新降序）
   offset = 起始下标（缺省 0）；单页条数上限 = 常量 `MAX_ENTITY_LIST_LIMIT`
   返回的 total 为命中总数；items 未取完时附 `truncated: true` 与 `next_offset`（用 offset 续读，
     越过末页不附）——与文本分页工具的「已截断」约定同构
   filters: { tags?: string[], status?: string }
   status 口径：匹配 `data.status`——**实际只在伏笔（hook）上有意义**
     （生命周期 planted/progressing/resolved/abandoned）；character 的 data 不含 status
-  character 摘要字段：role / description / motivation（三者定长截断）/
+  character 摘要字段：role（原样透传）/ description / motivation（后两者定长截断）/
     personality、**ability_panel 顶层分组名**（定条数；长度单一定义 = db `toSummary`）（完整面板走 get_entity 详情）
 
 // === 关系查询 ===
