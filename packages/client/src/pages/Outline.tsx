@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject, type SetStateAction } from "react";
 import { Button } from "antd";
-import { buildDeductionMarks, type OutlineNode } from "@whispering233/ai-editor-shared";
+import { buildDeductionMarks, type OutlineNode, type ProjectConfig } from "@whispering233/ai-editor-shared";
 import {
   ArrowLeftOutlined,
   AimOutlined,
@@ -97,6 +97,407 @@ type CreatingState = { parentId: string; type: OutlineNodeType } | null;
 
 function errorCode(err: unknown): string | null {
   return err instanceof ApiError ? err.code : null;
+}
+
+type OutlineDeductionMark = ReturnType<typeof buildDeductionMarks>[number];
+
+interface OutlineTreeRenderContext {
+  filterActive: boolean;
+  collapsed: Set<string>;
+  config: ProjectConfig | null;
+  editing: EditingState;
+  dragTarget: DragTarget;
+  dragNodeId: string | null;
+  creatingAt: CreatingState;
+  focusedNodeId: string | null;
+  nodeId: string | undefined;
+  labels: Map<string, string>;
+  deduction: { marks: OutlineDeductionMark[]; byNode: Map<string, OutlineDeductionMark> };
+  hookMarks: Map<string, NodeHookMark[]> | null;
+  editingValue: string;
+  createValue: string;
+  setEditingValue: Dispatch<SetStateAction<string>>;
+  setCreateValue: Dispatch<SetStateAction<string>>;
+  busy: boolean;
+  handleDragStart: (e: DragEvent<HTMLDivElement>, node: OutlineNode) => void;
+  handleDragEnd: () => void;
+  handleDragOver: (e: DragEvent<HTMLDivElement>, targetNodeId: string) => void;
+  handleDragLeave: (e: DragEvent<HTMLDivElement>, targetNodeId: string) => void;
+  handleDrop: (e: DragEvent<HTMLDivElement>, targetNodeId: string) => Promise<void>;
+  handleRowClick: (e: MouseEvent<HTMLDivElement>, node: OutlineNode) => Promise<void>;
+  handleRowKeyDown: (e: KeyboardEvent<HTMLDivElement>, node: OutlineNode) => void;
+  toggleCollapsed: (id: string) => void;
+  handleEditKeyDown: (
+    node: OutlineNode,
+    field: "title" | "summary",
+  ) => (e: KeyboardEvent<HTMLInputElement>) => void;
+  commitEdit: (node: OutlineNode, field: "title" | "summary") => Promise<boolean | undefined>;
+  startEdit: (node: OutlineNode, field: "title" | "summary") => void;
+  handleDelete: (node: OutlineNode) => Promise<void>;
+  handleToggleDeduction: (node: OutlineNode) => Promise<void>;
+  handleSetCurrentPosition: (node: OutlineNode) => Promise<void>;
+  startCreate: (parentId: string, type: OutlineNodeType) => void;
+  handleCreateKeyDown: (e: KeyboardEvent<HTMLInputElement>) => void;
+  cancelCreate: () => void;
+}
+
+function renderOutlineNodes(
+  context: OutlineTreeRenderContext,
+  nodes: OutlineNode[],
+  depth: number,
+): ReactNode {
+  const {
+    filterActive,
+    collapsed,
+    config,
+    editing,
+    dragTarget,
+    dragNodeId,
+    creatingAt,
+    focusedNodeId,
+    nodeId,
+    labels,
+    deduction,
+    hookMarks,
+    editingValue,
+    createValue,
+    setEditingValue,
+    setCreateValue,
+    busy,
+    handleDragStart,
+    handleDragEnd,
+    handleDragOver,
+    handleDragLeave,
+    handleDrop,
+    handleRowClick,
+    handleRowKeyDown,
+    toggleCollapsed,
+    handleEditKeyDown,
+    commitEdit,
+    startEdit,
+    handleDelete,
+    handleToggleDeduction,
+    handleSetCurrentPosition,
+    startCreate,
+    handleCreateKeyDown,
+    cancelCreate,
+  } = context;
+  return nodes.map((node) => {
+    const hasChildren = node.type !== "scene" && (node.children?.length ?? 0) > 0;
+    const isCollapsed = !filterActive && collapsed.has(node.id);
+    const isCurrent = config?.currentPosition === node.id;
+    const editingTitle = editing?.nodeId === node.id && editing.field === "title";
+    const editingSummary = editing?.nodeId === node.id && editing.field === "summary";
+    const insertBefore = dragTarget?.kind === "before" && dragTarget.nodeId === node.id;
+    const insertAfter = dragTarget?.kind === "after" && dragTarget.nodeId === node.id;
+    const dropInside = dragTarget?.kind === "inside" && dragTarget.nodeId === node.id;
+    const isDragging = dragNodeId === node.id;
+    const creatingHere = creatingAt?.parentId === node.id;
+    const focused = node.id === focusedNodeId;
+    const selected = nodeId === node.id;
+    const numberLabel = labels.get(node.id);
+    const deductionMark = deduction.byNode.get(node.id);
+    const chapterTags = node.type === "chapter" ? outlineTagsFromData(node.data) : [];
+    const tagPreview = previewOutlineTags(chapterTags);
+    const childType = CHILD_TYPE[node.type];
+    const rowProps = {
+      "data-node-id": node.id,
+      draggable: !filterActive && !editingTitle && !editingSummary && !isDragging && !busy,
+      tabIndex: -1,
+      onDragStart: (e: DragEvent<HTMLDivElement>) => handleDragStart(e, node),
+      onDragEnd: handleDragEnd,
+      onDragOver: (e: DragEvent<HTMLDivElement>) => handleDragOver(e, node.id),
+      onDragLeave: (e: DragEvent<HTMLDivElement>) => handleDragLeave(e, node.id),
+      onDrop: (e: DragEvent<HTMLDivElement>) => void handleDrop(e, node.id),
+      "aria-current": selected ? ("page" as const) : undefined,
+      onClick: (e: MouseEvent<HTMLDivElement>) => void handleRowClick(e, node),
+      onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => handleRowKeyDown(e, node),
+      className: cn(
+        "relative cursor-grab rounded-md px-2 py-1 transition-colors hover:bg-muted/60 active:cursor-grabbing",
+        focused && "bg-primary/10 ring-1 ring-primary/30 ring-inset",
+        isDragging && "opacity-50",
+        selected && "bg-accent",
+        dropInside && "bg-primary/10 ring-1 ring-primary/30 ring-inset",
+      ),
+      style: { paddingLeft: depth * 20 + 8 },
+      title: "拖动到目标行即可移动（上半=插前、下半=插后；目标行可承载时整行=落为子级）",
+    };
+    const rowChildren = (
+      <>
+        <div className="flex items-center gap-2">
+          {hasChildren && filterActive ? (
+            <span className="-ml-2 w-6 shrink-0" />
+          ) : hasChildren ? (
+            <Button
+              color="default"
+              variant="text"
+              size="small"
+              className="-ml-2"
+              onClick={(e) => {
+                e.stopPropagation();
+                toggleCollapsed(node.id);
+              }}
+              aria-label={isCollapsed ? "展开" : "折叠"}
+              icon={
+                <RightOutlined
+                  className={cn("text-sm transition-transform", !isCollapsed && "rotate-90")}
+                />
+              }
+            />
+          ) : (
+            <span className="-ml-2 w-6 shrink-0" />
+          )}
+          <TypeChip
+            tone={node.type === "volume" ? "default" : "soft"}
+            className={cn(
+              "shrink-0 justify-center tabular-nums",
+              numberLabel !== undefined ? "min-w-14" : "w-7",
+            )}
+          >
+            {numberLabel ?? TYPE_LABEL[node.type]}
+          </TypeChip>
+          {editingTitle ? (
+            <InlineInput
+              value={editingValue}
+              onChange={setEditingValue}
+              onKeyDown={handleEditKeyDown(node, "title")}
+              onBlur={() => void commitEdit(node, "title")}
+              placeholder="标题"
+            />
+          ) : (
+            <span
+              className={cn(
+                "min-w-0 cursor-text truncate text-sm hover:underline",
+                "text-foreground",
+              )}
+              title="点击编辑标题"
+              onClick={(e) => {
+                e.stopPropagation();
+                startEdit(node, "title");
+              }}
+            >
+              {node.title}
+            </span>
+          )}
+          {hookMarks !== null && (hookMarks.get(node.id)?.length ?? 0) > 0 && (
+            <span className="flex shrink-0 items-center gap-0.5">
+              {(hookMarks.get(node.id) ?? []).map((mark) => (
+                <NodeHookMarkBadge key={`${mark.relationType}-${mark.hookId}`} mark={mark} />
+              ))}
+            </span>
+          )}
+          <span className="ml-auto flex shrink-0 items-center gap-1">
+            {deductionMark !== undefined && (
+              <TypeChip
+                className="shrink-0"
+                title={deductionMarkTitle(deductionMark, deduction.marks.length)}
+              >
+                <BranchesOutlined aria-label={deductionMark.label} />
+              </TypeChip>
+            )}
+            {isCurrent && (
+              <TypeChip className="shrink-0" title="阅读进度">
+                <AimOutlined aria-label="阅读进度" />
+              </TypeChip>
+            )}
+            {childType !== null && (
+              <Button
+                color="default"
+                variant="text"
+                size="small"
+                title={`新建${TYPE_LABEL[childType]}`}
+                aria-label={`在《${node.title}》下新建${TYPE_LABEL[childType]}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  startCreate(node.id, childType);
+                }}
+                icon={<PlusOutlined className="text-sm" />}
+              />
+            )}
+            <Button
+              color="default"
+              variant="text"
+              size="small"
+              title="移入回收站"
+              aria-label="移入回收站"
+              onClick={(e) => {
+                e.stopPropagation();
+                void handleDelete(node);
+              }}
+              icon={<DeleteOutlined className="text-sm" />}
+            />
+          </span>
+        </div>
+        {editingSummary || node.summary ? (
+          <div className="mt-0.5 flex items-center gap-2">
+            <span className="-ml-2 w-6 shrink-0" />
+            <span className={cn("shrink-0", numberLabel !== undefined ? "min-w-14" : "w-7")} />
+            {editingSummary ? (
+              <InlineInput
+                value={editingValue}
+                onChange={setEditingValue}
+                onKeyDown={handleEditKeyDown(node, "summary")}
+                onBlur={() => void commitEdit(node, "summary")}
+                placeholder="摘要"
+              />
+            ) : (
+              <span
+                className="min-w-0 cursor-text truncate text-xs text-muted-foreground hover:underline"
+                title="点击编辑摘要"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  startEdit(node, "summary");
+                }}
+              >
+                {node.summary}
+              </span>
+            )}
+          </div>
+        ) : null}
+        {chapterTags.length > 0 && (
+          <div className="mt-0.5 flex min-w-0 items-center gap-2">
+            <span className="-ml-2 w-6 shrink-0" />
+            <span className={cn("shrink-0", numberLabel !== undefined ? "min-w-14" : "w-7")} />
+            <span className="flex min-w-0 items-center gap-1">
+              {tagPreview.visible.map((tag) => (
+                <span
+                  key={tag}
+                  title={tag}
+                  className={cn(
+                    "min-w-0 truncate rounded-sm px-1 text-xs text-foreground",
+                    tagTintClass(tag),
+                  )}
+                >
+                  #{tag}
+                </span>
+              ))}
+              {tagPreview.overflow > 0 && (
+                <span
+                  className="shrink-0 text-xs text-muted-foreground"
+                  title={chapterTags.map((tag) => `#${tag}`).join(" ")}
+                >
+                  +{tagPreview.overflow}
+                </span>
+              )}
+            </span>
+          </div>
+        )}
+        {insertBefore && <DropIndicator position="top" />}
+        {insertAfter && <DropIndicator position="bottom" />}
+      </>
+    );
+    return (
+      <div key={node.id}>
+        {editingTitle || editingSummary ? (
+          <div {...rowProps}>{rowChildren}</div>
+        ) : (
+          <RowContextMenu
+            focus={{ focus_node_id: node.id }}
+            source={{ type: "outline_node", id: node.id, name: node.title, nodeType: node.type }}
+            onCreated={() => useUiStore.getState().notifyDataChanged()}
+            extraItems={
+              isDeductionMarkHost(node.type)
+                ? [
+                    {
+                      key: "deduction-mark",
+                      icon: <BranchesOutlined />,
+                      label: deductionMenuLabel(deductionMark !== undefined),
+                      onClick: () => void handleToggleDeduction(node),
+                    },
+                    {
+                      key: "set-current-position",
+                      icon: <AimOutlined />,
+                      label: "设为阅读进度",
+                      disabled: isCurrent,
+                      onClick: () => void handleSetCurrentPosition(node),
+                    },
+                  ]
+                : undefined
+            }
+            trigger={<div {...rowProps} />}
+          >
+            {rowChildren}
+          </RowContextMenu>
+        )}
+        {hasChildren && !isCollapsed && <div>{renderOutlineNodes(context, node.children ?? [], depth + 1)}</div>}
+        {creatingHere && (
+          <div
+            className="flex items-center gap-2 rounded-md px-2 py-1"
+            style={{ paddingLeft: (depth + 1) * 20 + 8 }}
+          >
+            <span className="-ml-2 w-6 shrink-0" />
+            <TypeChip
+              tone={creatingAt.type === "volume" ? "default" : "soft"}
+              className={cn(
+                "h-5 shrink-0 justify-center",
+                creatingAt.type === "scene" ? "w-7" : "min-w-14",
+              )}
+            >
+              {TYPE_LABEL[creatingAt.type]}
+            </TypeChip>
+            <InlineInput
+              value={createValue}
+              onChange={setCreateValue}
+              onKeyDown={handleCreateKeyDown}
+              onBlur={cancelCreate}
+              placeholder={`新${TYPE_LABEL[creatingAt.type]}标题，Enter 创建`}
+            />
+          </div>
+        )}
+      </div>
+    );
+  });
+}
+
+interface OutlineEmptyStateProps {
+  creatingAt: CreatingState;
+  createValue: string;
+  setCreateValue: Dispatch<SetStateAction<string>>;
+  handleCreateKeyDown: (e: KeyboardEvent<HTMLInputElement>) => void;
+  cancelCreate: () => void;
+  startCreate: (parentId: string, type: OutlineNodeType) => void;
+}
+
+function OutlineEmptyState({
+  creatingAt,
+  createValue,
+  setCreateValue,
+  handleCreateKeyDown,
+  cancelCreate,
+  startCreate,
+}: OutlineEmptyStateProps) {
+  if (creatingAt?.parentId === ROOT_NODE_ID) {
+    return (
+      <EmptyState
+        action={
+          <div className="mx-auto max-w-sm">
+            <RootCreateRow
+              value={createValue}
+              onChange={setCreateValue}
+              onKeyDown={handleCreateKeyDown}
+              onCancel={cancelCreate}
+            />
+          </div>
+        }
+      >
+        输入第一卷标题，Enter 创建
+      </EmptyState>
+    );
+  }
+  return (
+    <EmptyState
+      action={
+        <Button type="primary" onClick={() => startCreate(ROOT_NODE_ID, "volume")}>
+          新建第一卷
+        </Button>
+      }
+    >
+      大纲还是空的，先建第一卷
+      <span className="mt-1 block text-xs text-muted-foreground/70">
+        大纲是三层结构：卷 → 章 → 场景
+      </span>
+    </EmptyState>
+  );
 }
 
 function describeOutlineError(code: string | null): string {
@@ -832,319 +1233,69 @@ function OutlineRail({
   }
 
   function renderNodes(nodes: OutlineNode[], depth: number): ReactNode {
-    return nodes.map((node) => {
-      const hasChildren = node.type !== "scene" && (node.children?.length ?? 0) > 0;
-      const isCollapsed = !filterActive && collapsed.has(node.id);
-      const isCurrent = config?.currentPosition === node.id;
-      const editingTitle = editing?.nodeId === node.id && editing.field === "title";
-      const editingSummary = editing?.nodeId === node.id && editing.field === "summary";
-      const insertBefore = dragTarget?.kind === "before" && dragTarget.nodeId === node.id;
-      const insertAfter = dragTarget?.kind === "after" && dragTarget.nodeId === node.id;
-      const dropInside = dragTarget?.kind === "inside" && dragTarget.nodeId === node.id;
-      const isDragging = dragNodeId === node.id;
-      const creatingHere = creatingAt?.parentId === node.id;
-      const focused = node.id === focusedNodeId;
-      const selected = nodeId === node.id;
-      const numberLabel = labels.get(node.id);
-      const deductionMark = deduction.byNode.get(node.id);
-      const chapterTags = node.type === "chapter" ? outlineTagsFromData(node.data) : [];
-      const tagPreview = previewOutlineTags(chapterTags);
-      const childType = CHILD_TYPE[node.type];
-      const rowProps = {
-        "data-node-id": node.id,
-        draggable: !filterActive && !editingTitle && !editingSummary && !isDragging && !busy,
-        tabIndex: -1,
-        onDragStart: (e: DragEvent<HTMLDivElement>) => handleDragStart(e, node),
-        onDragEnd: handleDragEnd,
-        onDragOver: (e: DragEvent<HTMLDivElement>) => handleDragOver(e, node.id),
-        onDragLeave: (e: DragEvent<HTMLDivElement>) => handleDragLeave(e, node.id),
-        onDrop: (e: DragEvent<HTMLDivElement>) => void handleDrop(e, node.id),
-        "aria-current": selected ? ("page" as const) : undefined,
-        onClick: (e: MouseEvent<HTMLDivElement>) => void handleRowClick(e, node),
-        onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => handleRowKeyDown(e, node),
-        className: cn(
-          "relative cursor-grab rounded-md px-2 py-1 transition-colors hover:bg-muted/60 active:cursor-grabbing",
-          focused && "bg-primary/10 ring-1 ring-primary/30 ring-inset",
-          isDragging && "opacity-50",
-          selected && "bg-accent",
-          dropInside && "bg-primary/10 ring-1 ring-primary/30 ring-inset",
-        ),
-        style: { paddingLeft: depth * 20 + 8 },
-        title: "拖动到目标行即可移动（上半=插前、下半=插后；目标行可承载时整行=落为子级）",
-      };
-      const rowChildren = (
-        <>
-          <div className="flex items-center gap-2">
-            {hasChildren && filterActive ? (
-              <span className="-ml-2 w-6 shrink-0" />
-            ) : hasChildren ? (
-              <Button
-                color="default"
-                variant="text"
-                size="small"
-                className="-ml-2"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  toggleCollapsed(node.id);
-                }}
-                aria-label={isCollapsed ? "展开" : "折叠"}
-                icon={
-                  <RightOutlined
-                    className={cn("text-sm transition-transform", !isCollapsed && "rotate-90")}
-                  />
-                }
-              />
-            ) : (
-              <span className="-ml-2 w-6 shrink-0" />
-            )}
-            <TypeChip
-              tone={node.type === "volume" ? "default" : "soft"}
-              className={cn(
-                "shrink-0 justify-center tabular-nums",
-                numberLabel !== undefined ? "min-w-14" : "w-7",
-              )}
-            >
-              {numberLabel ?? TYPE_LABEL[node.type]}
-            </TypeChip>
-            {editingTitle ? (
-              <InlineInput
-                value={editingValue}
-                onChange={setEditingValue}
-                onKeyDown={handleEditKeyDown(node, "title")}
-                onBlur={() => void commitEdit(node, "title")}
-                placeholder="标题"
-              />
-            ) : (
-              <span
-                className={cn(
-                  "min-w-0 cursor-text truncate text-sm hover:underline",
-                  "text-foreground",
-                )}
-                title="点击编辑标题"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  startEdit(node, "title");
-                }}
-              >
-                {node.title}
-              </span>
-            )}
-            {hookMarks !== null && (hookMarks.get(node.id)?.length ?? 0) > 0 && (
-              <span className="flex shrink-0 items-center gap-0.5">
-                {(hookMarks.get(node.id) ?? []).map((mark) => (
-                  <NodeHookMarkBadge key={`${mark.relationType}-${mark.hookId}`} mark={mark} />
-                ))}
-              </span>
-            )}
-            <span className="ml-auto flex shrink-0 items-center gap-1">
-              {deductionMark !== undefined && (
-                <TypeChip
-                  className="shrink-0"
-                  title={deductionMarkTitle(deductionMark, deduction.marks.length)}
-                >
-                  <BranchesOutlined aria-label={deductionMark.label} />
-                </TypeChip>
-              )}
-              {isCurrent && (
-                <TypeChip className="shrink-0" title="阅读进度">
-                  <AimOutlined aria-label="阅读进度" />
-                </TypeChip>
-              )}
-              {childType !== null && (
-                <Button
-                  color="default"
-                  variant="text"
-                  size="small"
-                  title={`新建${TYPE_LABEL[childType]}`}
-                  aria-label={`在《${node.title}》下新建${TYPE_LABEL[childType]}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    startCreate(node.id, childType);
-                  }}
-                  icon={<PlusOutlined className="text-sm" />}
-                />
-              )}
-              <Button
-                color="default"
-                variant="text"
-                size="small"
-                title="移入回收站"
-                aria-label="移入回收站"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void handleDelete(node);
-                }}
-                icon={<DeleteOutlined className="text-sm" />}
-              />
-            </span>
-          </div>
-          {editingSummary || node.summary ? (
-            <div className="mt-0.5 flex items-center gap-2">
-              <span className="-ml-2 w-6 shrink-0" />
-              <span className={cn("shrink-0", numberLabel !== undefined ? "min-w-14" : "w-7")} />
-              {editingSummary ? (
-                <InlineInput
-                  value={editingValue}
-                  onChange={setEditingValue}
-                  onKeyDown={handleEditKeyDown(node, "summary")}
-                  onBlur={() => void commitEdit(node, "summary")}
-                  placeholder="摘要"
-                />
-              ) : (
-                <span
-                  className="min-w-0 cursor-text truncate text-xs text-muted-foreground hover:underline"
-                  title="点击编辑摘要"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    startEdit(node, "summary");
-                  }}
-                >
-                  {node.summary}
-                </span>
-              )}
-            </div>
-          ) : null}
-          {chapterTags.length > 0 && (
-            <div className="mt-0.5 flex min-w-0 items-center gap-2">
-              <span className="-ml-2 w-6 shrink-0" />
-              <span className={cn("shrink-0", numberLabel !== undefined ? "min-w-14" : "w-7")} />
-              <span className="flex min-w-0 items-center gap-1">
-                {tagPreview.visible.map((tag) => (
-                  <span
-                    key={tag}
-                    title={tag}
-                    className={cn(
-                      "min-w-0 truncate rounded-sm px-1 text-xs text-foreground",
-                      tagTintClass(tag),
-                    )}
-                  >
-                    #{tag}
-                  </span>
-                ))}
-                {tagPreview.overflow > 0 && (
-                  <span
-                    className="shrink-0 text-xs text-muted-foreground"
-                    title={chapterTags.map((tag) => `#${tag}`).join(" ")}
-                  >
-                    +{tagPreview.overflow}
-                  </span>
-                )}
-              </span>
-            </div>
-          )}
-          {insertBefore && <DropIndicator position="top" />}
-          {insertAfter && <DropIndicator position="bottom" />}
-        </>
-      );
-      return (
-        <div key={node.id}>
-          {editingTitle || editingSummary ? (
-            <div {...rowProps}>{rowChildren}</div>
-          ) : (
-            <RowContextMenu
-              focus={{ focus_node_id: node.id }}
-              source={{ type: "outline_node", id: node.id, name: node.title, nodeType: node.type }}
-              onCreated={() => useUiStore.getState().notifyDataChanged()}
-              extraItems={
-                isDeductionMarkHost(node.type)
-                  ? [
-                      {
-                        key: "deduction-mark",
-                        icon: <BranchesOutlined />,
-                        label: deductionMenuLabel(deductionMark !== undefined),
-                        onClick: () => void handleToggleDeduction(node),
-                      },
-                      {
-                        key: "set-current-position",
-                        icon: <AimOutlined />,
-                        label: "设为阅读进度",
-                        disabled: isCurrent,
-                        onClick: () => void handleSetCurrentPosition(node),
-                      },
-                    ]
-                  : undefined
-              }
-              trigger={<div {...rowProps} />}
-            >
-              {rowChildren}
-            </RowContextMenu>
-          )}
-          {hasChildren && !isCollapsed && <div>{renderNodes(node.children ?? [], depth + 1)}</div>}
-          {creatingHere && (
-            <div
-              className="flex items-center gap-2 rounded-md px-2 py-1"
-              style={{ paddingLeft: (depth + 1) * 20 + 8 }}
-            >
-              <span className="-ml-2 w-6 shrink-0" />
-              <TypeChip
-                tone={creatingAt.type === "volume" ? "default" : "soft"}
-                className={cn(
-                  "h-5 shrink-0 justify-center",
-                  creatingAt.type === "scene" ? "w-7" : "min-w-14",
-                )}
-              >
-                {TYPE_LABEL[creatingAt.type]}
-              </TypeChip>
-              <InlineInput
-                value={createValue}
-                onChange={setCreateValue}
-                onKeyDown={handleCreateKeyDown}
-                onBlur={cancelCreate}
-                placeholder={`新${TYPE_LABEL[creatingAt.type]}标题，Enter 创建`}
-              />
-            </div>
-          )}
-        </div>
-      );
-    });
+    return renderOutlineNodes(
+      {
+        filterActive,
+        collapsed,
+        config,
+        editing,
+        dragTarget,
+        dragNodeId,
+        creatingAt,
+        focusedNodeId,
+        nodeId,
+        labels,
+        deduction,
+        hookMarks,
+        editingValue,
+        createValue,
+        setEditingValue,
+        setCreateValue,
+        busy,
+        handleDragStart,
+        handleDragEnd,
+        handleDragOver,
+        handleDragLeave,
+        handleDrop,
+        handleRowClick,
+        handleRowKeyDown,
+        toggleCollapsed,
+        handleEditKeyDown,
+        commitEdit,
+        startEdit,
+        handleDelete,
+        handleToggleDeduction,
+        handleSetCurrentPosition,
+        startCreate,
+        handleCreateKeyDown,
+        cancelCreate,
+      },
+      nodes,
+      depth,
+    );
   }
-
   function toggleAllCollapse() {
     if (!outline) return;
     if (collapsed.size > 0) setCollapsed(new Set());
     else setCollapsed(new Set(collectParentIds(outline.children)));
   }
 
-  function renderEmptyOutline(): ReactNode {
-    if (creatingAt?.parentId === ROOT_NODE_ID) {
-      return (
-        <EmptyState
-          action={
-            <div className="mx-auto max-w-sm">
-              <RootCreateRow
-                value={createValue}
-                onChange={setCreateValue}
-                onKeyDown={handleCreateKeyDown}
-                onCancel={cancelCreate}
-              />
-            </div>
-          }
-        >
-          输入第一卷标题，Enter 创建
-        </EmptyState>
-      );
-    }
-    return (
-      <EmptyState
-        action={
-          <Button type="primary" onClick={() => startCreate(ROOT_NODE_ID, "volume")}>
-            新建第一卷
-          </Button>
-        }
-      >
-        大纲还是空的，先建第一卷
-        <span className="mt-1 block text-xs text-muted-foreground/70">
-          大纲是三层结构：卷 → 章 → 场景
-        </span>
-      </EmptyState>
-    );
-  }
-
   function renderOutlineBody(): ReactNode {
     if (noProject) return <NoProjectEmpty message="未打开项目，无法编辑大纲" />;
     if (outlineLoading && outline === null) return <OutlineSkeleton />;
     if (outline === null) return <ErrorBanner message="大纲加载失败" onRetry={retry} />;
-    if (outline.children.length === 0) return renderEmptyOutline();
+    if (outline.children.length === 0) {
+      return (
+        <OutlineEmptyState
+          creatingAt={creatingAt}
+          createValue={createValue}
+          setCreateValue={setCreateValue}
+          handleCreateKeyDown={handleCreateKeyDown}
+          cancelCreate={cancelCreate}
+          startCreate={startCreate}
+        />
+      );
+    }
     return (
       <div
         className={cn(dragTarget?.kind === "root-end" && "ring-1 ring-primary/30 ring-inset")}
