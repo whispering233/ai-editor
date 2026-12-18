@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T02 Design 文档语义纠错
-- **目标**：`docs/design` 已核实的事实与契约矛盾清零，与现行代码/测试一致；不改行为代码。
-- **改动范围**：`docs/design/10-data-model.md`、`docs/design/architecture.md`、`docs/design/20-context.md`、`docs/design/30-agent-loop.md`、`docs/design/40-cloud-sync.md`、`docs/design/60-practice.md`、`docs/design/95-annotations.md`、`docs/design/110-docx-export.md`；不改其它文件。
-- **依赖**：无
-- **验收**：
-  1. 八处修正逐条落地：`10-data-model` 删除 `backup.ts` 不 import middleware/cloud 的误述；`architecture` `purpose` 取值补 `completion`；`20-context` 工具家族改与 `constants/tool.ts` 九族一致并补 `ANNOTATION_TOOLS`；`30-agent-loop` 提案作废改为项目级内存仓全量清空（非按会话）；`40-cloud-sync` 与 T01 同口径写明频率关闭只停定时排程（手动备份成功/关闭项目仍触发）；`60-practice` 写明练习工作区七个练习专属工具 + 两个通用工具（`web_search` / `fetch_content`）；`95-annotations`「审稿中…」改为抽屉底部「审这一章」按钮 loading 文案；`110-docx-export` `NovelTxtBlock` 组装与 `firstOfVolume` 归 shared `buildNovelDocxBlocks`，§8 清单补该函数。
-  2. `pnpm --filter @whispering233/ai-editor-client exec vitest run src/docs-ledger.test.ts src/comment-ledger.test.ts` 全绿；全部文档 ≤500 行；`git diff --name-only` 仅限上述 8 个文件。
-  3. 合同文档继续无历史叙述/日期/版本号/任务代号。
-- **回滚**：`git revert <sha>`；纯文档，无迁移
-- **参考**：`docs/docs-map.md`、`docs/design/architecture.md`、`docs/design/20-context.md`、`docs/design/100-epub-export.md`（EPUB 先例）
-
 ### T03 UI / Research / 引用盲区纠错
 - **目标**：`docs/ui` 契约、`docs/research` 事实偏差与 `AGENTS.md` / `index.html` 失效测试名引用清零；不改行为代码。
 - **改动范围**：`docs/ui/DESIGN-pages.md`、`docs/ui/DESIGN-layout-components.md`、`docs/research/10-novel-analysis.md`、`docs/research/11-inline-completion.md`、`docs/research/13-overview-page.md`、`docs/research/20-ui-scale.md`、`AGENTS.md`（仅替换失效测试名）、`packages/client/index.html`（仅注释文字）；不改其它文件。

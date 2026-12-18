@@ -140,7 +140,7 @@
 
 ## 11. 自动备份与恢复
 
-> 实现：自动备份定时器跟随当前项目生命周期（`setCurrentProject` 挂载启停）；`backup.ts`**不 import** middleware / cloud（避免循环依赖，tick 钩子由 `project-context.ts` 注册），排程条件是自动备份频率开启——自动推送挂在同一条 tick 链上，频率关闭就没有新档可推。
+> 实现：自动备份定时器跟随当前项目生命周期（`setCurrentProject` 挂载启停，tick 钩子由 `project-context.ts` 注册），排程条件是自动备份频率开启——自动推送挂在同一条 tick 链上，频率关闭就没有新档可推。
 
 备份是「恢复到备份时点」的版本管理（区别于导出 = 文件传输），**全部工作区级（跟随当前工作区）**：
 

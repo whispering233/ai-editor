@@ -48,7 +48,7 @@
 
 ## 4. 正文
 
-- **块序列：数据形状复用 TXT，遍历源不走 TXT 路由**：`NovelTxtBlock`（`volume` = 卷标签；`chapter` = 章标签 + 正文 + 可选 `firstOfVolume`）由服务端按**大纲树先序**组装（同 EPUB `buildNavXhtml`；`numbering.volumes` 含空卷），**不复用** `/project/export-novel-txt` 的块循环（那个循环跳过无可见章的卷，与本节「空卷只有卷标题」不一致）。卷 / 章编号 = `numberVisibleOutline`，章序 = `orderVisibleChapters`；docx 不重算编号。`firstOfVolume` 由服务端按卷归属标记（卷内第一章 = `true`；直挂 root 的章不标记）——块序列本身无法区分「卷的第一章」与「空卷后的直挂章」，分页判定依赖它。
+- **块序列：数据形状复用 TXT，遍历源不走 TXT 路由**：`NovelTxtBlock`（`volume` = 卷标签；`chapter` = 章标签 + 正文 + 可选 `firstOfVolume`）由 shared `buildNovelDocxBlocks` 按**大纲树先序**组装（同 EPUB `buildNavXhtml`；`numbering.volumes` 含空卷），**不复用** `/project/export-novel-txt` 的块循环（那个循环跳过无可见章的卷，与本节「空卷只有卷标题」不一致）。卷 / 章编号 = `numberVisibleOutline`，章序 = `orderVisibleChapters`；docx 不重算编号。`firstOfVolume` 由该 shared 函数按卷归属标记（卷内第一章 = `true`；直挂 root 的章不标记）——块序列本身无法区分「卷的第一章」与「空卷后的直挂章」，分页判定依赖它。
 - **卷标题**：一个 `Heading1` 段落，文本 = 卷标签（trim 后空名 → 只留 `第N卷`）。每个可见卷都输出（空卷只有标题）。
 - **章标题**：一个 `Heading2` 段落，文本 = 章标签（空名 → 只留 `第M章`）；有正文时紧跟正文段落。
 - **正文**：按 `\r\n|\r|\n` 切行，`trim()` 后为空的行丢弃，其余一行一个普通段落（`BodyText`）；行首尾空白归一（见 §1）。空章只有标题。
@@ -84,8 +84,8 @@
 
 ## 8. 实现边界
 
-- **shared 纯函数**：`buildNovelDocxEntries(bookName, blocks, updatedAt)` 返回 `{ path, content }[]`；不 import `fflate`、不 import Node 内置；经 shared 根入口导出。XML 转义 / 控制字符剔除走 shared XML 工具（新建 `utils/xml.ts`；EPUB 与其测试改从新位置 import）。
-- **server**：读 outline + `getDocumentTexts` → 组装 `NovelTxtBlock` → `buildNovelDocxEntries` → `zipSync` → 响应；不新增表 / 文件 / 缓存。
+- **shared 纯函数**：`buildNovelDocxBlocks` 组装 `NovelTxtBlock[]` 并标记 `firstOfVolume`；`buildNovelDocxEntries(bookName, blocks, updatedAt)` 返回 `{ path, content }[]`；不 import `fflate`、不 import Node 内置；经 shared 根入口导出。XML 转义 / 控制字符剔除走 shared XML 工具（新建 `utils/xml.ts`；EPUB 与其测试改从新位置 import）。
+- **server**：读 outline + `getDocumentTexts` → `buildNovelDocxBlocks` → `buildNovelDocxEntries` → `zipSync` → 响应；不新增表 / 文件 / 缓存。
 - **时间戳**：EPUB 的 `epubModifiedStamp` 与 docx 的 `dcterms:created/modified` 共用同一「ISO → 秒级 UTC」实现；若现有函数名带 EPUB 语义，抽成通用函数并保留 EPUB 调用点，不复制格式化逻辑。
 - **client**：`lib/api.ts` 的下载管道**不得复用** `ARCHIVE_CONTENT_TYPE`（只匹配 zip / octet-stream）；docx 走独立 MIME 白名单（`application/vnd.openxmlformats-officedocument.wordprocessingml.document`）；`export-book-dialog.tsx` 第 5 项；`Dashboard` 的分派加一支。
 - **测试**：

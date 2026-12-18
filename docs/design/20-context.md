@@ -105,7 +105,7 @@
 | 层 | 内容 | 取法 |
 | :--- | :--- | :--- |
 | 系统提示 | 具名段：`preamble`（内核提示词正文，含本书覆盖）/ `project_context`（项目 AGENTS.md）/ `cwd` / `addendum`；段名 → 中文标签走一张固定表，**未知名原样显示**（不猜） | `getCurrentSystemMessage(messages).sections` |
-| 工具声明 | 每个工具的 `description` + 参数 schema，按 shared 工具家族分组（查询 / 分析 / 提案 / 通用 / 练习 / 推演；家族单源 = `constants/tool.ts`） | `getCurrentTools(messages)` |
+| 工具声明 | 每个工具的 `description` + 参数 schema，按 shared 工具家族分组（查询 / 分析 / 提案 / 执行（确认后）/ 通用（联网）/ 练习 / 剧情推演 / 段落批注 / 其它；家族单源 = `constants/tool.ts`） | `getCurrentTools(messages)` |
 | 历史消息 | **按轮**聚合：用户 / 助手 / 工具结果 / 思考 / 其它各自字数 + 消息数 + 本轮预览；首个 user 消息之前的投影消息（压缩摘要、分支摘要）单列为「上下文前缀」；点开某轮再按需拉该轮全文 | `projection.entries` |
 | 压缩 | 只展示**当前投影**（摘要 + 保留起点之后），并标注压缩次数与最近一次 `tokensBefore` | `compaction` 条目 |
 
@@ -127,7 +127,7 @@
 - 只读、无 LLM 调用、不落库、不缓存；每次请求按磁盘上的会话文件现算。
 - 会话清单三组：聊天（`sessions/`）、剧情推演（`sessions/deduction/`）与行内补全（`sessions/completion/`，两者都是**每轮 / 每次一个一次性会话**；pi 的发现不递归 ⇒ 都不在聊天列表里，调试页是唯一能看到它们的地方）。推演轮与补全次的上下文结构与聊天不同（另一份内核 + 不同工具面），正是观察占比最有信息量的样本。
 - 会话 id 是短 uuid，**跨目录不保证唯一** ⇒ 类型进路径（`/context/sessions/:type/:id`），不靠"扫两个目录取第一个匹配"。**读取入口按"会话类型"传参**（`chat` / `deduction` / `completion`），目录在函数内派生：`list` / `find` / `read` 三处各传一次目录就是三个会各自漂移的口径（漏一处 = 静默空列表 / 404）。
-- **三处口径复用现成实现，不新起第二份**：①「prompt 规模 = input + cacheRead + cacheWrite」已有实现（agent `usage.ts` 的会话累计），本页复用它、不另写一遍三数相加；②工具家族**由既有清单派生**（`QUERY_TOOLS` / `ANALYSIS_TOOLS` / `HOOK_ANALYSIS_TOOLS` / `PROPOSAL_TOOLS` / `COMMON_TOOLS` / `PRACTICE_TOOLS` / `DEDUCTION_TOOLS` + 不对模型暴露的 `EXECUTOR_TOOLS`），**另立名单 = 第二事实源**；③**「家族」与 `ToolScope` 是两个轴**（scope = 工具注册范围 novel/practice/common，家族 = 观察面分组），同名的 `common` / `practice` 不表示同一件事，代码里靠类型区分、文档里不许互相借词。
+- **三处口径复用现成实现，不新起第二份**：①「prompt 规模 = input + cacheRead + cacheWrite」已有实现（agent `usage.ts` 的会话累计），本页复用它、不另写一遍三数相加；②工具家族**由既有清单派生**（`QUERY_TOOLS` / `ANALYSIS_TOOLS` / `HOOK_ANALYSIS_TOOLS` / `PROPOSAL_TOOLS` / `COMMON_TOOLS` / `PRACTICE_TOOLS` / `DEDUCTION_TOOLS` / `ANNOTATION_TOOLS` + 不对模型暴露的 `EXECUTOR_TOOLS`），**另立名单 = 第二事实源**；③**「家族」与 `ToolScope` 是两个轴**（scope = 工具注册范围 novel/practice/common，家族 = 观察面分组），同名的 `common` / `practice` 不表示同一件事，代码里靠类型区分、文档里不许互相借词。
 - **会话清单字段不另写一份**：`lastMessage` / `messageCount` 的投影现在长在聊天路由里，观察面复用它的唯一办法是把它下沉到 agent 包（同一函数服务 `GET /chat/sessions` 与 `GET /context/sessions`）。
 - 大文本两段式：列表只给字数 + 预览（`CONTEXT_REPORT_PREVIEW_CHARS`），全文按需拉一次（`CONTEXT_REPORT_TEXT_MAX_CHARS` 上限，超出标 `truncated`）；轮行数上限 `CONTEXT_REPORT_MAX_TURNS`（超出只截断行，**合计仍覆盖全部**并标注"只列最近 N 轮，共 M 轮"）。
 - 不做：逐轮时间线、跨会话对比、导出、工具声明配置（`description` 与参数 schema 不进提示词覆盖文件——它与执行契约同源，改它等于改工具语义，且英文描述维护成本高于收益；调试页只读展示，见 `../api/160-api-context.md`）。

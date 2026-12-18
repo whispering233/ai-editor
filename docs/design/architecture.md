@@ -217,12 +217,12 @@ shared（纯类型/常量/工具，零 Node 依赖，可被 client 安全 tree-s
 
 ### 第二根轴：会话用途（`purpose`，剧情推演引入）
 
-`kind` 回答「这个工作区是什么」，但**同一工作区里可以有不同的会话类型**——剧情推演就是小说工作区里的第二种会话：它要换内核提示词、要收窄工具面，但它与小说工作区共享同一套数据与端点。因此装配参数上多一个 `purpose`（`chat` / `deduction`），它与 `kind` **互不替代**：
+`kind` 回答「这个工作区是什么」，但**同一工作区里可以有不同的会话类型**——剧情推演就是小说工作区里的第二种会话：它要换内核提示词、要收窄工具面，但它与小说工作区共享同一套数据与端点。因此装配参数上多一个 `purpose`（`chat` / `deduction` / `completion`），它与 `kind` **互不替代**：
 
 | 轴 | 取值 | 决定 |
 | :--- | :--- | :--- |
 | `kind`（工作区） | `novel` / `practice` | 注册哪些工具（按 `ToolDefinition.scope`）、用哪份内核提示词、哪些路由可达 |
-| `purpose`（会话） | `chat` / `deduction` | 在同 kind 已放行的集合里**再**收窄（推演下只留 AUTO 全量 + 提交工具）与换内核提示词 |
+| `purpose`（会话） | `chat` / `deduction` / `completion` | 在同 kind 已放行的集合里**再**收窄（推演下只留 AUTO 全量 + 提交工具；行内补全工具面为空）与换内核提示词 |
 
 **边界**：`purpose` **不得**扩成第四个 `ToolScope` 值（撞 shared 的三值断言与「小说工作区工具计数」名单）——它是装配参数，单个工具的可见性靠定义上的 `deductionExclusive` 标记，门控判据唯一 = `ToolContext.deduction` 是否存在（细节见 [`70-deduction.md`](./70-deduction.md) §3.2）。
 
