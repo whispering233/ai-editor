@@ -93,7 +93,7 @@
 契约、协议与实测口径见 `docs/design/40-cloud-sync.md`、`docs/api/100-api-cloud.md`；实现侧单点：
 
 - 凭据与同步状态唯一载体 = `<创作根>/.ai-editor/cloud.json`（不进项目文件 / 备份 zip / 任何 API 响应），读写唯一入口 = `packages/server/src/cloud/state.ts`。
-- 变更判定只有一把尺子 `hasFileChangesSince`（备份 tick / 云端 `dirty` / 自动推送共用）；自动推送复用备份 tick 链，**不得新增第二套定时器**（`AUTO_PUSH_THROTTLE_MS` 是节流窗口，不是排程间隔）；备份 zip / 云端留档 / 拉取落盘一律原子写 + zip 完整性校验（**禁止**直写最终文件名）。
+- 变更判定只有一把尺子 `hasFileChangesSince`（备份 tick / 云端 `dirty` / 自动推送共用）；自动推送复用备份 tick 链，**不得新增第二套定时器**（`AUTO_PUSH_THROTTLE_MS` 是节流窗口，不是排程间隔）；自动备份频率关闭只停定时排程（手动备份成功与关闭项目仍各触发一次）；备份 zip / 云端留档 / 拉取落盘一律原子写 + zip 完整性校验（**禁止**直写最终文件名）。
 - 备份命名写入 = 解析，唯一实现 = `shared/utils/backup.ts`。**凭据不得进文件名段**：新增任何「用户文本进文件名」的入口都要挂同一守卫（写侧 `writeCloudConfig` / `writeBackup` / `renameBackup`，读侧 `configuredDeviceName` 把坏值当未配置）。
 - 删书前若 `cloud.json` 有该书 book state → 先推送一份最新状态，失败默认中止（`force` 才继续）；不得绕过这套口径直接 `rm -rf` 书目录。
 

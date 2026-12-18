@@ -2,7 +2,7 @@
   "name": "ai-editor-desktop",
   "productName": "AI Editor",
   "desktopName": "com.whispering233.ai-editor",
-  "version": "0.0.99",
+  "version": "0.1.0",
   "license": "MPL-2.0",
   "description": "AI Editor 桌面版（Electron 外壳）",
   "private": true,
