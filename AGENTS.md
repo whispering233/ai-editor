@@ -17,7 +17,7 @@
 - 验证命令：`pnpm typecheck` / `pnpm lint` / `pnpm -r test`。**单包测试的 filter 必须与 package.json 的 `name` 逐字一致**（桌面包名无 scope = `ai-editor-desktop`），写错会打印 `Scope: 0 of 8 workspace projects` 并静默空跑；fresh clone 先 `pnpm -r build` 再 typecheck；UI 改动额外用浏览器核一次像素（**核前必须整页重载**：`#/` 之间的 `goto` 是同文档导航，不会重新拉 bundle，曾因此得出一轮「功能没生效」的假阴性；**重载前必须 `pnpm -r build`**：服务端发的是 `packages/client/dist`，不重建就是对着上一版 bundle 验收；**服务端路由改动同样要重建 `packages/server/dist`**（源码测试全绿 ≠ 运行中的进程已有新端点，实测因此吃过一次 404）——已实测过一次（`dist` 里还留着源码早删掉的字样），半条链路白验）；改桌面版主进程（依赖 / import）后必须跑打包态启动冒烟 `node packages/desktop/scripts/smoke.mjs`（先 `pack.mjs`）。**Windows 本机这两步当前不可用**（Electron 二进制懒下载需镜像、本地出包会撞文件锁），等价走法见 `build.md`「桌面版（electron-builder）」与「只能人工验的清单」。
 - 提交信息用中文、遵循 conventional commits；文档里的日期用真实日期（`date +%F`）。
 - **源码注释零容忍**（2026-12 定）：**代码文件**（`.ts` / `.tsx` / `.cts` / `.mjs` / `.js` / `.css`）里**不得有任何注释**；白名单只有四类——`<human>` 开头、`pi-lens-ignore:` / `SAFETY:`（整块含来源句）、`@ts-*`、前瞻的工具指令（`eslint-disable*` / `prettier-ignore` / `@vitest-environment` / `@__PURE__`）。**shebang 不是注释**，必须保留。守卫 = `packages/client/src/comment-ledger.test.ts`（代码注释与测试标题）+ `packages/client/src/docs-ledger.test.ts`（`docs/**/*.md`，临时 `tasks.md` 豁免：单篇 ≤500 行、链接 / 锚点 / `§`、`Qn` / 日期 / 版本 / 批次 / 历史字样、歧义引用）。要指路就写函数名 / 文件名 / 文档章节名，**禁行号**（`第 N 行` 已实证 3/3 全烂）。**合同文档（`docs/api` / `docs/db` / `docs/ui` / `docs/design` 正文）只收录现行契约，不写历史实现 / 版本 / 任务卡 / 阶段编号**——可追溯性由 commit 首行（`T03 <标题>`）与 `CHANGELOG.md` 承担。**冲突合并的提交要带 `GIT_MERGE_AUTOEDIT=no`**（或 `--no-edit`）：merge 状态下 `git commit` 会为了编辑 `MERGE_MSG` 开编辑器，自动化会直接挂住。
-- 日常不 push、不建 PR、不新增 CI；远端与 CI 只服务发布链路（push `v*` tag 触发 `.github/workflows/`）。
+- 日常不 push、不建 PR、不新增 CI；远端与 CI 只服务发布链路（push `v*` tag 触发 `release.yml` / `desktop.yml`；`publish.yml` 暂停自动发布、仅手动触发）。
 
 ## 版本发布
 
