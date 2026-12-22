@@ -58,11 +58,11 @@ shared → db → tools → agent → server    （依赖方向；client 只依�
 - **界面缩放**：`Ctrl/Cmd + =` / `Ctrl/Cmd + -` / `Ctrl/Cmd + 0`、菜单「视图」或 设置 → 通用 → 界面缩放 在 80%–200% 的八档之间缩放整个界面（Electron 页面缩放，与浏览器缩放同语义）；后两处都显示当前百分比，每次改档另弹一条短提示（连按只升级同一条）。选择记在本机 `desktop.json`，重启与换书库都保留；浏览器形态不接管这组键、也不渲染这张卡（浏览器原生缩放已覆盖）
 - **窗口记忆**：尺寸、位置与最大化状态记在本机 `desktop.json`，重开回到上次的样子；副屏拔掉或分辨率变小后会自动挪回可见区域（双屏拉通的窗口不会被缩回单屏）；窗口标题显示当前书名与章节（书架只显示应用名）
 - **单实例**：重复双击只会把你已经打开的那个窗口提到前台，不会开出第二个窗口（也就不会因为端口变而重置主题 / 面板偏好）
-- 本地出包 `pnpm desktop:dist`（产物在 `packages/desktop/release/`；**Windows 包由 CI 出**）；与 npm 包共用同一个 tag
+- 本地出包 `pnpm desktop:dist`（产物在 `packages/desktop/release/`；**Windows 包由 CI 出**）；与 npm 包共用同一个 tag；当前 npm 自动发布暂停，对外分发以 GitHub Releases 的 Windows 安装包为主（恢复方式见 `docs/design/build.md`「正式发布链路」）
 
 ## 快速开始
 
-**用户安装（CLI）**：`npm install -g @whispering233/ai-editor-server` → `ai-editor <项目目录>`（启动服务并在终端打印地址，**不自动打开浏览器**，默认 `http://127.0.0.1:3500`（web 生产分段起点）；被占时在分段内 +1，实际端口以启动日志为准）；发布链路与 npmjs 一次性前置见 `docs/design/build.md`。
+**用户安装（CLI）**：`npm install -g @whispering233/ai-editor-server` → `ai-editor <项目目录>`（启动服务并在终端打印地址，**不自动打开浏览器**，默认 `http://127.0.0.1:3500`（web 生产分段起点）；被占时在分段内 +1，实际端口以启动日志为准）；发布链路与 npmjs 一次性前置见 `docs/design/build.md`。**npm 自动发布暂停中**：已发布到 npm 的版本仍可安装，新版本暂不自动发布到 npm（请用桌面安装包或从源码运行），恢复方式见 `docs/design/build.md`「正式发布链路」。
 
 ```bash
 pnpm install

@@ -4,8 +4,8 @@
 # electron-builder 交叉构建 Windows 目标需 Wine（官方口径），本仓不往开发机装该依赖；
 # macOS 同理需 mac runner。matrix 里两个平台项已注释保留，有真实用户需求再恢复。
 #
-# 与 publish.yml（npm 发 5 包）同触发；两者互不阻塞：npm 包与桌面安装包共用同一个 tag 与版本号
-# （版本号由 scripts/sync-version.mjs 统一抬，含 desktop 包）。
+# 与 release.yml 同触发（push v* tag）；npm 自动发布暂停期间 publish.yml 仅手动触发。
+# 桌面安装包与 npm 包共用同一个 tag 与版本号（版本号由 scripts/sync-version.mjs 统一抬，含 desktop 包）。
 #
 # 依赖收集 = `pnpm deploy --prod`（自包含扁平部署目录）→ electron-builder 只做 asar + 安装包，
 # 原因见 docs/design/50-desktop.md §5（pnpm 符号链接树会让打包器漏收 workspace 包）。

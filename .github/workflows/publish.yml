@@ -1,8 +1,13 @@
-# npm 发布工作流（E6）：push 版本 tag（v*）时按依赖序发布 5 包到 npm registry。
+# npm 发布工作流（E6）：**npm 自动发布暂停中**——当前仅保留 workflow_dispatch 手动入口；
+# 原 push 版本 tag（v*）自动触发块以注释保留在下方，取消注释即可恢复自动发布
+# （workflow_dispatch 手动入口可保留或移除）。
+# 手动发布须选版本 tag 作为 ref（GITHUB_REF=refs/tags/vX.Y.Z 才会校验 tag 与包版本一致），
+# 例如 gh workflow run publish.yml --ref vX.Y.Z。
+# 工作流文件名与路径保持 publish.yml（npmjs Trusted Publisher 按该文件名绑定，无需重配）。
 #
 # 认证：Trusted Publishing（OIDC）——permissions.id-token: write 换取 npmjs 短期凭证，
 # **无 NODE_AUTH_TOKEN**（前置：npmjs 为 5 包各配置 Trusted Publisher，
-# Publisher = GitHub Actions，工作流名 = publish.yml，见 README「发布与安装」）。
+# Publisher = GitHub Actions，工作流名 = publish.yml，见 docs/design/build.md「正式发布链路」）。
 #
 # 三重防线（inkos 模式）：
 #   1. publish-packages.mjs 判重幂等（已存在版本跳过，中途失败重跑安全）
@@ -11,9 +16,11 @@
 name: Publish
 
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_dispatch:
+  # 自动发布暂停中：恢复时取消下面注释即可（push 版本 tag（v*）时自动发布 5 包）
+  # push:
+  #   tags:
+  #     - "v*"
 
 permissions:
   contents: read
