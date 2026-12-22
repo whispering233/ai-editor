@@ -220,7 +220,7 @@ describe("抄写页（#/copy/:sampleId）", () => {
     expect(html).toContain("tabular-nums");
   });
 
-  it("底稿区逐字状态：抄对实色、错字显示用户输入并标红、当前字主色高亮、未抄淡色", () => {
+  it("底稿区逐字状态：抄对实色、错字显示用户输入并标红、当前字淡色底稿字 + 主色下划线、未抄淡色", () => {
     const transcript = buildCopyTranscript("甲 乙丙\n丁");
     const html = renderHtml(
       <CopyTranscript
@@ -233,7 +233,14 @@ describe("抄写页（#/copy/:sampleId）", () => {
     );
     expect(html).toMatch(/class="text-foreground"[^>]*>甲<\/span>/);
     expect(html).toMatch(/class="text-error-text"[^>]*>错<\/span>/);
-    expect(html).toMatch(/bg-accent text-primary[^"]*"[^>]*>丙<\/span>/);
+    const currentClass = html.match(/class="([^"]*)"[^>]*>丙<\/span>/)?.[1] ?? "";
+    expect(currentClass).toContain("text-muted-foreground");
+    expect(currentClass).toContain("bg-accent");
+    expect(currentClass).toContain("underline");
+    expect(currentClass).toContain("decoration-primary");
+    expect(currentClass).toContain("decoration-2");
+    expect(currentClass).toContain("underline-offset-4");
+    expect(currentClass).not.toContain("text-primary");
     expect(html).toContain("opacity-40");
     expect(html).toContain(">丁</span>");
     expect(html).not.toContain(">乙</span>");
