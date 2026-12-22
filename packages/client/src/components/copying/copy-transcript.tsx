@@ -29,7 +29,7 @@ export const COPY_CHAR_STATUS_CLASS: Record<CopyCharStatus, string> = {
   pending: "text-muted-foreground opacity-40",
   correct: "text-foreground",
   current:
-    "rounded-sm bg-accent text-muted-foreground underline decoration-primary decoration-2 underline-offset-4",
+    "text-muted-foreground/40 underline decoration-primary decoration-2 underline-offset-4",
   wrong: "text-error-text",
 };
 
