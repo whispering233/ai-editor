@@ -1,6 +1,6 @@
 # 桌面版（Electron 外壳）
 
-> **定位**：把「本地优先的创作工具」变成用户下载安装包、双击即用的桌面软件。桌面版是**外壳**，不是第二个产品——数据语义、API 契约、SSE 帧集、UI 视觉契约全部不变，`packages/server` 不改一行。CLI/npm 形态（`npx ai-editor` + 浏览器访问）**保留**，两条分发渠道并存。
+> **定位**：把「本地优先的创作工具」变成用户下载安装包、双击即用的桌面软件。桌面版是**外壳**，不是第二个产品——数据语义、API 契约、SSE 帧集、UI 视觉契约全部不变，`packages/server` 不改一行。CLI/npm 形态（`npx ai-editor` + 浏览器访问）**保留**；npm 自动发布暂停期间，当前对外分发以 GitHub Releases 的桌面安装包为主（恢复方式见 `build.md`「正式发布链路」）。
 
 ## 1. 进程与生命周期
 
@@ -166,8 +166,8 @@
 - **平台矩阵**：**本地只打 Linux 包测试**（`pnpm desktop:dist` → AppImage）；**Windows 包由 CI 出**（nsis，唯一的自动出包平台）；macOS（dmg）暂不做——无 mac 环境可验。将来有真实用户需求再恢复三平台 matrix（`desktop.yml` 里两个平台项已注释保留）。Windows 本地交叉构建需 Wine（electron-builder 官方口径），本仓不往开发机装该依赖。
 - **签名**：首版不做（macOS 首次需右键打开、Windows 有 SmartScreen 提示，README 写明）。触发条件 = 用户量起来或 SmartScreen 提示成为反馈主题（与上自动更新无关——Windows 更新已在未签名下跑通，信任锚与安全边界见 §5.2）。
 - **自动更新**：**Windows 安装态已启用**（electron-updater 6.8.9 + GitHub Releases；macOS 仍受签名阻塞）——时机/反馈/安装口径与安全边界见 §5.2。
-- **CI**：`.github/workflows/desktop.yml`，与 `publish.yml` 同触发（push `v*` tag），**只跑 windows-latest**，产物挂到该 tag 的 GitHub Release（并额外上传 CI artifact 供本地下载验）。发布纪律见 `build.md`。
-- **版本号**：与根 `version` 同源，同一 tag 同时产 npm 包与桌面安装包。
+- **CI**：`.github/workflows/desktop.yml`，与 `release.yml` 同触发（push `v*` tag），**只跑 windows-latest**，产物挂到该 tag 的 GitHub Release（并额外上传 CI artifact 供本地下载验）。发布纪律见 `build.md`。
+- **版本号**：与根 `version` 同源（`pnpm release:version` 统一同步根与各包），同一 tag 产出桌面安装包；npm 包使用同一版本号，新版本自动发布暂停、已发布版本仍可用。
 
 ### 5.1 卸载时的数据清理（Windows NSIS）
 
@@ -262,7 +262,7 @@ macOS 无卸载器（拖废纸篓即卸）→ 本机制只对 Windows 生效；�
 | 形态 | 启动 | 创作根来源 | 凭据 | 分发 |
 | :--- | :--- | :--- | :--- | :--- |
 | 桌面版 | 双击安装包 | `desktop.json`（缺省走候选链第一个可用目录，自愈落盘） | 本机 pi 配置目录（两种形态同一份） | GitHub Releases 安装包 |
-| CLI/npm 版 | `npx ai-editor [目录]` | 启动参数（缺省 `cwd`） | 本机 pi 配置目录（两种形态同一份） | npm（`publish.yml`） |
+| CLI/npm 版 | `npx ai-editor [目录]` | 启动参数（缺省 `cwd`） | 本机 pi 配置目录（两种形态同一份） | npm（新版本自动发布暂停，已发布版本仍可用；手动发布走 `publish.yml`） |
 
 - 两者**共用** server 全部逻辑与数据语义；差异只在「创作根从哪来」「凭据之外的偏好存哪」。
 - 桌面版不引入任何自建后端；云端存档仍是用户自己的 WebDAV 副本（`40-cloud-sync.md`）。

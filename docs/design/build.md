@@ -188,18 +188,18 @@ pnpm desktop:dist                                      # 全仓构建 + pnpm dep
 - **原生模块**：`asarUnpack` 放 `**/*.node`，产物在 `release/linux-unpacked/resources/app.asar.unpacked/`。
 - **平台矩阵**：win-x64（nsis，`oneClick: false` 让用户能选安装目录）/ mac-{arm64,x64}（dmg）/ linux-x64（AppImage）。**不签名**（macOS 首次需右键打开、Windows 有 SmartScreen 提示——README 写明）：`mac.identity: null` 显式关签名，否则 CI 在 macOS runner 上会尝试签名而失败。**Windows 自动更新不受此影响**（更新器在 `publisherName` 为空时跳过 Authenticode 校验，见 `50-desktop.md` §5.2）；macOS 自动更新才以签名/公证为硬前置。
 - **本地占用**：`.deploy/`（依赖部署，约 220MB）与 `release/`（含 AppImage ~158MB）均不入库（gitignore）；`pack.mjs` **在 finally 里清 `.deploy`**——留在 workspace 内会让 pnpm 的依赖状态检查误判（`.deploy/app` 是 workspace 外的 package.json + node_modules，之后任何 `pnpm` 脚本都会报「需重建 modules 目录」而中止）。
-- **CI 影响**：`publish.yml` 的 `pnpm install --frozen-lockfile` 现会连带拉 electron 二进制（~100MB，仅 tag 触发，不阻塞日常）；桌面安装包由独立的 `desktop.yml` 出（见下）。
+- **CI 影响**：`publish.yml` 暂停期间仅手动触发，不阻塞日常；桌面安装包由独立的 `desktop.yml` 出（见下）。
 - **验收硬判据**（回归时重跑）：① 主进程能 load better-sqlite3 并建库；② 产物含 `*.node` 且能起服务；③ 打包体启得起窗口（CDP 可读 `window.aiEditorDesktop`）。
 
 发布脚本链：`scripts/sync-version.mjs`（`pnpm release:version X.Y.Z` 同步版本，只改 version 字段）、`scripts/publish-packages.mjs`、`scripts/verify-installed.mjs`（发布后冒烟：先 `npm view` 轮询 5 包 registry 可见，再 mkdtemp 安装并断言 version/`.bin/ai-editor`/短时启动输出「服务已启动」）。
 
 ## 正式发布链路
 
-**发布形态**：5 个包（shared/db/tools/agent/server）全部发布 npm；用户只装 `@whispering233/ai-editor-server`（bin `ai-editor`），其余 4 个包由 npm 自动拉取；`client` 保持 private 不发布（SPA 构建产物随 server 包分发）。发布链路是本仓唯一的 CI（`.github/workflows/`，仅 push `v*` tag 触发）。
+**发布形态**：5 个包（shared/db/tools/agent/server）为 npm 发布清单；**npm 自动发布暂停中**——`.github/workflows/publish.yml` 仅保留 `workflow_dispatch` 手动入口（`push.tags: ["v*"]` 触发块以注释保留在文件内），手动发布须选版本 tag 作为 ref（`GITHUB_REF=refs/tags/vX.Y.Z` 才会校验 tag 与包版本一致）；工作流文件名与路径保持 `publish.yml`（npmjs Trusted Publisher 按该文件名绑定，无需重配）。恢复自动发布只需取消 `push.tags` 段注释（`workflow_dispatch` 手动入口可保留或移除）。`client` 保持 private 不发布（SPA 构建产物随 server 包分发）。CI 触发：`release.yml`（从 `CHANGELOG.md` 按 tag 建 GitHub Release）与 `desktop.yml`（出 Windows 安装包）随 push `v*` tag 触发，`desktop.yml` 另支持 `workflow_dispatch` 补包；`publish.yml` 暂停期间仅手动触发。
 
 **许可证随包**：5 个发布包各含 `LICENSE`（MPL-2.0，与仓库根逐字节一致），根与全部子包的 `package.json` 均为 `"license": "MPL-2.0"`；npm pack 会自动纳入包根 `LICENSE`，发布脚本无需额外复制。
 
-**桌面版与 npm 同一 tag 发布**：`.github/workflows/desktop.yml` 与 `publish.yml` / `release.yml` 同触发（push `v*` tag），**当前只跑 windows-latest**（`pnpm -r build` + `node packages/desktop/scripts/pack.mjs --win nsis`），产物经 `softprops/action-gh-release` 挂到该 tag 的 Release（Release 通常已由 `release.yml` 建好，此 action 只挂资产），并额外上传 CI artifact（`desktop-windows-latest`）供本地下载验。**挂资产前先跑一次启动冒烟**（`packages/desktop/scripts/smoke.mjs`，失败即 job 红、坏包不挂）——挂的资产是**三件套**（`.exe` + `latest.yml` + `.exe.blockmap`）——**缺 `latest.yml` ⇒ 所有旧版的检查更新直接失败**，缺 blockmap 只损失差分带宽；用 `workflow_dispatch` 手动补包时同样必须补齐三样（同名资产会覆盖）。**workflow 一律不写 pnpm `version`**——版本从根 `package.json` 的 `packageManager` 读（单一事实源；写死会在升级时静默漂移：升 pnpm 12.4.2 时 `publish.yml` 实际残留 `11.22.0`，已改）。⚠ tag 纪律同下（一次只推一个 tag）。
+**桌面版随版本 tag 发布**：`.github/workflows/desktop.yml` 与 `release.yml` 同触发（push `v*` tag）；npm 自动发布暂停期间 `publish.yml` 不随 tag 触发，恢复后桌面安装包与 npm 包仍共用同一 tag 与版本号。**当前只跑 windows-latest**（`pnpm -r build` + `node packages/desktop/scripts/pack.mjs --win nsis`），产物经 `softprops/action-gh-release` 挂到该 tag 的 Release（Release 通常已由 `release.yml` 建好，此 action 只挂资产），并额外上传 CI artifact（`desktop-windows-latest`）供本地下载验。**挂资产前先跑一次启动冒烟**（`packages/desktop/scripts/smoke.mjs`，失败即 job 红、坏包不挂）——挂的资产是**三件套**（`.exe` + `latest.yml` + `.exe.blockmap`）——**缺 `latest.yml` ⇒ 所有旧版的检查更新直接失败**，缺 blockmap 只损失差分带宽；用 `workflow_dispatch` 手动补包时同样必须补齐三样（同名资产会覆盖）。**workflow 一律不写 pnpm `version`**——版本从根 `package.json` 的 `packageManager` 读（单一事实源，避免本地与 CI 静默漂移）。⚠ tag 纪律同下（一次只推一个 tag）。
 
 ```
 0. gh auth status（多账号环境先 gh auth switch——发布/推送用的账号必须是仓库 owner）
@@ -219,7 +219,8 @@ pnpm desktop:dist                                      # 全仓构建 + pnpm dep
      ⤷ **不要用 `?head_sha=` 过滤参数代替上句**：tag push 事件下该过滤会返回 `total_count: 0`，
        而 `per_page=10` 列表里 `head_sha` 与 tag commit 一致、run 已在跑——照它判断会去删/重推已触发的 tag。
 → CI（.github/workflows/）：release.yml 从 CHANGELOG.md 按 tag 建 GitHub Release；
-  publish.yml 5 包 npm 发布（OIDC Trusted Publisher）+ verify-installed 安装态冒烟
+  desktop.yml 出 Windows 安装包挂该 Release；publish.yml 当前仅手动触发（npm 自动发布暂停）；
+  需要手动补发 npm 版本时运行 gh workflow run publish.yml --ref vX.Y.Z（OIDC Trusted Publisher + verify-installed 安装态冒烟）
 ```
 
 **prepack / postpack 的中断自愈**：`prepare-package-for-publish.mjs` 在替换前把原 `package.json` 备份为 `.package.json.publish-backup`。正常路径有两条：`pnpm pack` / `pnpm pack:test` 由 `postpack` 恢复；正式发布由 `publish-packages.mjs` 的 `--ignore-scripts` + `finally` 主动恢复（不走 postpack）。进程被中断（Ctrl-C / 崩溃）时两条恢复都不会跑，包内 `package.json` 停在「真实版本号」——下一次 `pnpm install` 会把同仓兄弟包按 registry 解析，表现为「改了代码没生效 / 装不上」，且没有任何提示。修复：脚本 `main()` 开头先检测残留备份并恢复，**必须早于 `workspace:` 扫描**（残留包已无 `workspace:`，否则会走「跳过」分支永久停坏）；`exit` / `SIGINT` / `SIGTERM` 同步兜底**只在未正常收尾时回滚**——正常收尾必须把备份留在盘上交给 `postpack` / `finally`，否则一退出就把替换结果写回去（registry manifest 会带 `workspace:*`，即 `EUNSUPPORTEDPROTOCOL`）。守卫 = `packages/server/src/publish-scripts.test.ts`（自包含假 workspace 根 + 真实进程；脚本没有自己的包，挂 server 包随 `pnpm -r test` 进 CI；两例分别咬「残留备份恢复」与「正常收尾备份仍在」）。
@@ -266,5 +267,5 @@ pnpm desktop:dist                                      # 全仓构建 + pnpm dep
 - **桌面包缺 SPA ⇒ 能启动但界面是 404 JSON**。server 的 SPA 走「`<server>/client-dist`」兜底路径（`server/src/index.ts` 的 `resolveClientDist`），而该目录**只在 server 包 prepack 时生成**（`scripts/copy-client-dist.mjs`）；桌面打包走 `pnpm deploy`，**CI 上那个目录从未生成** → 包内无 SPA，窗口只显示 `client/dist 未构建` 的 JSON。⚠ **本机测试会骗你**：开发机常常残留着 `packages/server/client-dist`，于是本地包能跑、CI 包不能。`pack.mjs` 必须在 deploy **之前**先跑同一个 copy 脚本，并在 deploy **之后**断言 `client-dist/index.html` 存在（宁可在打包阶段红）。
 - **Windows：只有 `pnpm` / `npm` 必须经 shell，node 一律不过 shell**。Windows 上 pnpm 是 `.cmd` 包装脚本，而 Node 20+（CVE-2024-27980 修补）**禁止直接 spawn `.bat`/`.cmd`**：不带 shell 会得到 `spawnSync pnpm ENOENT`，指定 `pnpm.cmd` 会得到 `spawnSync pnpm.cmd EINVAL`；正解 = 对这类命令 `execFileSync(..., { shell: true })`（仅 Windows 开，官方解法见 nodejs/node#52681）。**反方向同样致命**：`pack.mjs` 用 `process.execPath` 跑 `copy-client-dist.mjs`，`shell: true` 会把它包成 `cmd /c "C:\Program Files\nodejs\node.exe …"`，cmd 在空格处截断 ⇒ `'C:\Program' 不是内部或外部命令`（Node 装在默认路径就必现）。判定 = `process.platform === "win32" && SHELL_COMMANDS.has(cmd)`（集合只有 `pnpm` / `npm`）。参数本身仍不得含空格（将来若出现含空格路径，改用 cross-spawn 或显式引号）。
 - **Windows：`executableName` 必须显式设**，与 linux 同因——不设会用含 scope 的包名推导出非法可执行名（`@`）。
-- **补包入口（不要重推 tag）**：某平台在 tag 运行时失败，**不要** `git push :refs/tags/X && git push origin X`（会把 tag 指向改到修复后的 commit）；`desktop.yml` 有 `workflow_dispatch`（输入 `release_tag`）——从当前 ref 构建、资产挂到指定 Release（同名资产覆盖）。npm 包的对应处理：`publish-packages.mjs` 本身幂等（已存在版本跳过）。
-- **同一个 tag 的三个 workflow 互不阻塞**：`release.yml`（建 Release）→ `publish.yml`（npm 5 包）+ `desktop.yml`（Windows 安装包）；`release.yml` 通常是第一个完成的（十几秒）。
+- **补包入口（不要重推 tag）**：某平台在 tag 运行时失败，**不要** `git push :refs/tags/X && git push origin X`（会把 tag 指向改到修复后的 commit）；`desktop.yml` 有 `workflow_dispatch`（输入 `release_tag`）——从当前 ref 构建、资产挂到指定 Release（同名资产覆盖）。npm 包的对应处理：`publish-packages.mjs` 本身幂等（已存在版本跳过）；npm 自动发布暂停期间改由手动触发 `publish.yml`（选版本 tag ref）补发。
+- **同一个 tag 的 workflow 互不阻塞**：`release.yml`（建 Release）→ `desktop.yml`（Windows 安装包）；`publish.yml` 在暂停期间仅手动触发（npm 自动发布暂停）。`release.yml` 通常是第一个完成的（十几秒）。
