@@ -198,6 +198,7 @@ describe("pageLabelFor：首段 → 页名", () => {
     expect(pageLabelFor([])).toBe("书架");
     expect(pageLabelFor(["nope"])).toBeNull();
     expect(pageLabelFor(["writing", "ch-1"])).toBe("写作");
+    expect(pageLabelFor(["copy"])).toBe("抄写练习");
   });
 });
 

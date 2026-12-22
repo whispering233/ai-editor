@@ -283,7 +283,12 @@ interface PracticeDetailSectionsArgs<TDetail extends PracticeDetailData> {
 
 interface PracticeDetailShellProps<TDetail extends PracticeDetailData> {
   config: PracticeDetailConfig<TDetail>;
-  renderHeader: (args: { detail: TDetail | null; action?: ReactNode }) => ReactNode;
+  renderHeader: (args: {
+    detail: TDetail | null;
+    action?: ReactNode;
+    unsaved: boolean;
+    confirmDiscardDraft: () => Promise<boolean>;
+  }) => ReactNode;
   renderSections: (args: PracticeDetailSectionsArgs<TDetail>) => ReactNode;
   renderMissing: () => ReactNode;
   renderLoadFailure: (args: { message: string; onRetry: () => void }) => ReactNode;
@@ -437,7 +442,7 @@ export function PracticeDetailShell<TDetail extends PracticeDetailData>({
 
   return (
     <section className="flex h-full min-h-0 flex-col">
-      {renderHeader({ detail, action })}
+      {renderHeader({ detail, action, unsaved, confirmDiscardDraft })}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {detail === null ? (
           <Skeleton active title={false} paragraph={{ rows: 4 }} />

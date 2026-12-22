@@ -73,7 +73,9 @@ describe("练习详情页差异（共用断言见 free-pages，两页各自差�
     expect(practiceDetail).toContain("shouldRefreshPracticeCard({");
     expect(practiceDetail).toContain("practiceFeedbackSignalSampleId");
     expect(practiceDetail).toContain('deleteActionTitle: "删除这篇范文样本"');
-    expect(practiceDetail).toContain("deleteRequest: deletePracticeSample");
+    expect(practiceDetail).toContain("deleteRequest: (id) => {");
+    expect(practiceDetail).toContain("deleteCopySampleProgress(projectId, id)");
+    expect(practiceDetail).toContain("return deletePracticeSample(id)");
     expect(practiceDetail).toContain('listPath: "/practice"');
     expect(practiceDetail).not.toContain("fetch(");
     expect(practiceDetail).toContain("范文、我的稿与点评卡会一并删除，不可恢复。");

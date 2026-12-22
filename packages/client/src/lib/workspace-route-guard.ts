@@ -7,6 +7,7 @@ export const PRACTICE_SEGMENTS: readonly string[] = [
   "style",
   "practice",
   "free",
+  "copy",
 ];
 
 export const PRACTICE_ALLOWED_SEGMENTS: readonly string[] = [

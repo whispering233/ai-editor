@@ -29,6 +29,7 @@ export const PAGE_LABELS: Readonly<Record<string, string>> = {
   style: "作家风格说明",
   practice: "文风练习",
   free: "自由练习",
+  copy: "抄写练习",
 };
 
 export function pageLabelFor(segments: readonly string[]): string | null {

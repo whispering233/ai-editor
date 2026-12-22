@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 import { type AuthorEntry, type PracticeSampleDetail, resolveAuthor } from "@whispering233/ai-editor-shared";
+import { Button } from "antd";
 import { deletePracticeSample, getPracticeSample } from "../lib/api";
+import { isPlainLeftClick } from "../lib/click";
+import { deleteCopySampleProgress } from "../lib/copying-store";
 import {
   PRACTICE_REVIEW_MESSAGE,
   canRequestPracticeReview,
@@ -9,6 +12,7 @@ import {
   savePracticeDraft,
   shouldRefreshPracticeCard,
 } from "../lib/practice";
+import { navigate } from "../hooks/use-route";
 import { PageHeader } from "@/components/ui/page-header";
 import { SectionCard } from "@/components/ui/section-card";
 import type { SaveState } from "@/components/ui/save-status";
@@ -20,6 +24,29 @@ import {
   PracticeDetailMissing,
   PracticeDetailShell,
 } from "./practice-detail-shared";
+
+export interface CopyEntryLinkProps {
+  sampleId: string;
+  confirmDiscard: () => Promise<boolean>;
+}
+
+export function CopyEntryLink({ sampleId, confirmDiscard }: CopyEntryLinkProps) {
+  const target = `/copy/${sampleId}`;
+  return (
+    <Button
+      href={`#${target}`}
+      onClick={(event) => {
+        if (!isPlainLeftClick(event)) return;
+        event.preventDefault();
+        void confirmDiscard().then((ok) => {
+          if (ok) navigate(target);
+        });
+      }}
+    >
+      抄写
+    </Button>
+  );
+}
 
 export interface PracticeSampleSectionsProps {
   detail: PracticeSampleDetail; draft: string; onDraftChange: (value: string) => void; writingPrefs: WritingPrefs;
@@ -56,14 +83,15 @@ export interface PracticeHeaderProps {
   detail: PracticeSampleDetail | null;
   author: AuthorEntry | null;
   action?: ReactNode;
+  fallbackTitle?: string;
 }
 
-export function PracticeHeader({ detail, author, action }: PracticeHeaderProps) {
+export function PracticeHeader({ detail, author, action, fallbackTitle = "练习" }: PracticeHeaderProps) {
   const workName = detail === null ? "" : practiceWorkLabel(author, detail.workId);
   const excerptLabel = detail?.excerptLabel.trim() ?? "";
   return (
     <PageHeader
-      title={detail === null ? "练习" : excerptLabel === "" ? workName : excerptLabel}
+      title={detail === null ? fallbackTitle : excerptLabel === "" ? workName : excerptLabel}
       truncateTitle
       action={action}
       description={
@@ -79,6 +107,7 @@ export function PracticeHeader({ detail, author, action }: PracticeHeaderProps) 
 }
 
 export default function PracticeDetail({ sampleId }: { sampleId: string }) {
+  const projectId = useProjectStore((s) => s.config?.id ?? null);
   const author = resolveAuthor(useProjectStore((s) => s.config?.authorId ?? null));
   return (
     <PracticeDetailShell<PracticeSampleDetail>
@@ -91,10 +120,25 @@ export default function PracticeDetail({ sampleId }: { sampleId: string }) {
         refreshFailedMessage: "点评卡刷新失败，重新打开这份样本可再看", discardDescription: "这篇练习稿尚未保存，离开后将丢失",
         deleteActionTitle: "删除这篇范文样本", deleteConfirmTitle: "删除这篇范文样本？",
         deleteConfirmDescription: "范文、我的稿与点评卡会一并删除，不可恢复。",
-        deleteRequest: deletePracticeSample, listPath: "/practice",
+        deleteRequest: (id) => {
+          deleteCopySampleProgress(projectId, id);
+          return deletePracticeSample(id);
+        },
+        listPath: "/practice",
       }}
-      renderHeader={({ detail, action }) => (
-        <PracticeHeader detail={detail} author={author} action={action} />
+      renderHeader={({ detail, action, confirmDiscardDraft }) => (
+        <PracticeHeader
+          detail={detail}
+          author={author}
+          action={
+            detail === null ? undefined : (
+              <>
+                <CopyEntryLink sampleId={sampleId} confirmDiscard={confirmDiscardDraft} />
+                {action}
+              </>
+            )
+          }
+        />
       )}
       renderSections={({ detail, draft, request, ...s }) => (
         <PracticeSampleSections detail={detail} draft={draft} onDraftChange={s.onDraftChange} writingPrefs={s.writingPrefs} saveState={s.saveState} savedAt={s.savedAt} saveError={s.saveError} onSave={s.onSave} canReview={canRequestPracticeReview(detail, draft)} reviewing={s.streaming} onRequestReview={() => request(PRACTICE_REVIEW_MESSAGE)} />

@@ -59,7 +59,7 @@ describe("NAV_RAIL_BY_KIND（kind → 左栏形态的唯一定义处）", () => 
     expect(novel.projectOverview).toBe(true);
   });
 
-  it("练习：顶部标识「文风练习」+ 一级导航五项（三素材页 → 两种练习页）+ 无回收站 + 无书名按钮", () => {
+  it("练习：顶部标识「文风练习」+ 一级导航六项（三素材页 → 三种练习页）+ 无回收站 + 无书名按钮", () => {
     const practice = NAV_RAIL_BY_KIND.practice;
     expect(practice.brandLabel).toBe("文风练习");
     expect(practice.items.map((item) => item.key)).toEqual([
@@ -68,6 +68,7 @@ describe("NAV_RAIL_BY_KIND（kind → 左栏形态的唯一定义处）", () => 
       "/style",
       "/practice",
       "/free",
+      "/copy",
     ]);
     expect(practice.items.map((item) => item.label)).toEqual([
       "作家介绍",
@@ -75,12 +76,13 @@ describe("NAV_RAIL_BY_KIND（kind → 左栏形态的唯一定义处）", () => 
       "作家风格说明",
       "文风练习",
       "自由练习",
+      "抄写练习",
     ]);
     expect(practice.trash).toBe(false);
     expect(practice.projectOverview).toBe(false);
   });
 
-  it("练习五项的顺序与路由守卫的练习专属段清单同源（两份清单不得漂移）", () => {
+  it("练习六项的顺序与路由守卫的练习专属段清单同源（两份清单不得漂移）", () => {
     expect(NAV_RAIL_BY_KIND.practice.items.map((item) => item.key.slice(1))).toEqual([
       ...PRACTICE_SEGMENTS,
     ]);

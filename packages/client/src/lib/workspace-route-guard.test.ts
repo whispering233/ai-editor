@@ -11,17 +11,17 @@ import {
 const route = (hash: string) => parseHashRoute(hash);
 
 describe("练习专属首段清单（单一定义，两侧共用）", () => {
-  it("= 左栏五项顺序：author / works / style / practice / free", () => {
-    expect(PRACTICE_SEGMENTS).toEqual(["author", "works", "style", "practice", "free"]);
+  it("= 左栏六项顺序：author / works / style / practice / free / copy", () => {
+    expect(PRACTICE_SEGMENTS).toEqual(["author", "works", "style", "practice", "free", "copy"]);
   });
 
-  it("允许清单 = 练习五段 + 两个通用页（preferences / debug）（根路由 `#/` 由空 segments 单独允许）", () => {
+  it("允许清单 = 练习六段 + 两个通用页（preferences / debug）（根路由 `#/` 由空 segments 单独允许）", () => {
     expect(PRACTICE_ALLOWED_SEGMENTS).toEqual([...PRACTICE_SEGMENTS, "preferences", "debug"]);
   });
 });
 
 describe("练习工作区的允许清单（kind = practice）", () => {
-  it("允许：根首页 `#/`、练习五段（含子路径）、`#/preferences`", () => {
+  it("允许：根首页 `#/`、练习六段（含子路径）、`#/preferences`", () => {
     for (const hash of [
       "",
       "#/",
@@ -32,6 +32,8 @@ describe("练习工作区的允许清单（kind = practice）", () => {
       "#/practice/sample-1",
       "#/free",
       "#/free/piece-1",
+      "#/copy",
+      "#/copy/sample-1",
       "#/preferences",
       "#/debug",
     ]) {
@@ -73,7 +75,7 @@ describe("练习工作区的允许清单（kind = practice）", () => {
 });
 
 describe("小说工作区的反向守卫（kind = novel）", () => {
-  it("练习专属五段（含子路径）都重定向 `#/`（根首页 = 工作区聚合入口，那里才有打开练习区的入口）", () => {
+  it("练习专属六段（含子路径）都重定向 `#/`（根首页 = 工作区聚合入口，那里才有打开练习区的入口）", () => {
     for (const segment of PRACTICE_SEGMENTS) {
       for (const hash of [`#/${segment}`, `#/${segment}/id-1`]) {
         expect(workspaceRedirectPath("novel", route(hash)), hash).toBe(NOVEL_REDIRECT_PATH);

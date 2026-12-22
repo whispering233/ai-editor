@@ -35,6 +35,7 @@ export const KNOWN_ROUTE_SEGMENTS = [
   "style",
   "practice",
   "free",
+  "copy",
 ] as const;
 
 export function parseHashRoute(hash: string): Route {

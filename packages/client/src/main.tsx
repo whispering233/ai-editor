@@ -32,6 +32,8 @@ import Practice from "./pages/Practice";
 import PracticeDetail from "./pages/PracticeDetail";
 import Free from "./pages/Free";
 import FreeDetail from "./pages/FreeDetail";
+import CopyList from "./pages/CopyList";
+import CopySession from "./pages/CopySession";
 import Trash from "./pages/Trash";
 import Settings from "./pages/Settings";
 import Debug from "./pages/Debug";
@@ -181,6 +183,13 @@ function renderPage(route: Route): ReactNode {
         <FreeDetail key={second} pieceId={second} />
       ) : (
         <RedirectTo to="/free" />
+      );
+    case "copy":
+      if (second === undefined) return <CopyList />;
+      return third === undefined ? (
+        <CopySession key={second} sampleId={second} />
+      ) : (
+        <RedirectTo to="/copy" />
       );
     case "preferences":
       return <Settings />;

@@ -117,8 +117,8 @@ describe("练习工作区的入口落点（不开项目概览）", () => {
     expect(dashboard).toContain("handleOpenBook(card.workspace.path, card.workspace.kind)");
   });
 
-  it("练习工作区五段都进已知路由表，main.tsx 各自渲染对应页面", () => {
-    for (const segment of ["author", "works", "style", "practice", "free"]) {
+  it("练习工作区六段都进已知路由表，main.tsx 各自渲染对应页面", () => {
+    for (const segment of ["author", "works", "style", "practice", "free", "copy"]) {
       expect(route, segment).toContain(`"${segment}",`);
       expect(main, segment).toContain(`case "${segment}":`);
     }
@@ -129,6 +129,8 @@ describe("练习工作区的入口落点（不开项目概览）", () => {
     expect(main).toContain("<Free />");
     expect(main).toContain("<PracticeDetail key={second} sampleId={second} />");
     expect(main).toContain("<FreeDetail key={second} pieceId={second} />");
+    expect(main).toContain("<CopyList />");
+    expect(main).toContain("<CopySession key={second} sampleId={second} />");
   });
 
   it("工作区类型守卫在**渲染前**判定：被挡下的 hash 只渲染 RedirectTo，不挂载目标页面", () => {
