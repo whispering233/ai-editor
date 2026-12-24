@@ -74,6 +74,8 @@ describe("接线守卫（源码扫描）", () => {
     expect(typingArea).toContain('variant="borderless"');
     expect(typingArea).toContain('aria-label="抄写输入"');
     expect(typingArea).toContain("copyTypedText");
+    expect(typingArea).toContain("copyTypedText(state, transcript)");
+    expect(typingArea).toContain("copyTypedText(nextState, transcript)");
     expect(typingArea).toContain("value={display}");
     expect(typingArea).toContain("onBeforeInput={handleBeforeInput}");
     expect(typingArea).toContain("onChange={handleChange}");

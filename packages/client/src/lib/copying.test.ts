@@ -112,22 +112,82 @@ describe("有效字符与底稿结构", () => {
       { status: "wrong", text: "乙" },
       { status: "current", text: "丙" },
     ]);
-    expect(copyTypedText(state, data.chars)).toBe("甲错");
+    expect(copyTypedText(state, data)).toBe("甲错");
   });
 
-  it("copyTypedText：只拼接已输入有效字符，不含空白与换行；错位回显当轮错字", () => {
+  it("copyTypedText：只拼接已输入有效字符，段内空白跳过，跨段按当前字位置补齐换行；错位回显当轮错字", () => {
     const data = buildCopyTranscript("甲 乙\n丙");
-    expect(copyTypedText({ pos: 2, wrong: {} }, data.chars)).toBe("甲乙");
-    expect(copyTypedText({ pos: 2, wrong: { 1: "错" } }, data.chars)).toBe("甲错");
-    expect(copyTypedText({ pos: 1, wrong: { 0: "错" } }, data.chars)).toBe("错");
-    expect(copyTypedText({ pos: 0, wrong: {} }, data.chars)).toBe("");
+    expect(copyTypedText({ pos: 2, wrong: {} }, data)).toBe("甲乙\n");
+    expect(copyTypedText({ pos: 2, wrong: { 1: "错" } }, data)).toBe("甲错\n");
+    expect(copyTypedText({ pos: 1, wrong: { 0: "错" } }, data)).toBe("错");
+    expect(copyTypedText({ pos: 3, wrong: {} }, data)).toBe("甲乙\n丙");
+    expect(copyTypedText({ pos: 0, wrong: {} }, data)).toBe("");
   });
 
   it("copyTypedText：刷新恢复的错位回退显示范文原字（本机记录不存错字）", () => {
     const data = buildCopyTranscript("甲乙丙丁");
     const restored = stateOf(data.chars, { pos: 3, counted: "101" });
     expect(restored.wrong).toEqual({ 1: "乙" });
-    expect(copyTypedText(restored, data.chars)).toBe("甲乙丙");
+    expect(copyTypedText(restored, data)).toBe("甲乙丙");
+  });
+
+  it("copyTypedText 段落自动换行：跨段边界在当前字进入下一段时先补换行，完成态不带尾随换行", () => {
+    const data = buildCopyTranscript("甲\n乙");
+    expect(copyTypedText({ pos: 1, wrong: {} }, data)).toBe("甲\n");
+    expect(copyTypedText({ pos: 2, wrong: {} }, data)).toBe("甲\n乙");
+    const trailingNewline = buildCopyTranscript("甲\n乙\n");
+    expect(copyTypedText({ pos: 2, wrong: {} }, trailingNewline)).toBe("甲\n乙");
+  });
+
+  it("copyTypedText 段落自动换行：多空行按块号差补出多个换行", () => {
+    const data = buildCopyTranscript("甲\n\n乙");
+    expect(copyTypedText({ pos: 1, wrong: {} }, data)).toBe("甲\n\n");
+    expect(copyTypedText({ pos: 2, wrong: {} }, data)).toBe("甲\n\n乙");
+    const wider = buildCopyTranscript("甲乙\n\n\n丙丁");
+    expect(copyTypedText({ pos: 2, wrong: {} }, wider)).toBe("甲乙\n\n\n");
+    expect(copyTypedText({ pos: 3, wrong: {} }, wider)).toBe("甲乙\n\n\n丙");
+  });
+
+  it("copyTypedText 段落自动换行：首部空行不输出前导换行", () => {
+    const data = buildCopyTranscript("\n\n甲\n乙");
+    expect(copyTypedText({ pos: 0, wrong: {} }, data)).toBe("");
+    expect(copyTypedText({ pos: 1, wrong: {} }, data)).toBe("甲\n");
+    expect(copyTypedText({ pos: 2, wrong: {} }, data)).toBe("甲\n乙");
+    const leadingOnly = buildCopyTranscript("\n甲");
+    expect(copyTypedText({ pos: 1, wrong: {} }, leadingOnly)).toBe("甲");
+  });
+
+  it("copyTypedText 段落自动换行：跨段退格随位置回退，不残留多余换行", () => {
+    const data = buildCopyTranscript("甲\n乙丙");
+    expect(copyTypedText({ pos: 3, wrong: {} }, data)).toBe("甲\n乙丙");
+    expect(copyTypedText({ pos: 2, wrong: {} }, data)).toBe("甲\n乙");
+    expect(copyTypedText({ pos: 1, wrong: {} }, data)).toBe("甲\n");
+    const long = buildCopyTranscript("甲乙\n丙丁");
+    expect(copyTypedText({ pos: 4, wrong: {} }, long)).toBe("甲乙\n丙丁");
+    expect(copyTypedText({ pos: 3, wrong: {} }, long)).toBe("甲乙\n丙");
+    expect(copyTypedText({ pos: 2, wrong: {} }, long)).toBe("甲乙\n");
+    const backToFirstBlock = buildCopyTranscript("甲乙\n丙");
+    expect(copyTypedText({ pos: 2, wrong: {} }, backToFirstBlock)).toBe("甲乙\n");
+    expect(copyTypedText({ pos: 1, wrong: {} }, backToFirstBlock)).toBe("甲");
+  });
+
+  it("copyTypedText 段落自动换行：段内空白跳过、错字回显与刷新回落范文原字", () => {
+    const data = buildCopyTranscript("甲 乙\u3000丙\n丁 戊");
+    expect(copyTypedText({ pos: 2, wrong: {} }, data)).toBe("甲乙");
+    expect(copyTypedText({ pos: 3, wrong: {} }, data)).toBe("甲乙丙\n");
+    expect(copyTypedText({ pos: 4, wrong: { 1: "错", 3: "戊" } }, data)).toBe("甲错丙\n戊");
+    const restored = stateOf(data.chars, { pos: 4, counted: "1011" });
+    expect(restored.wrong).toEqual({ 1: "乙" });
+    expect(copyTypedText(restored, data)).toBe("甲乙丙\n丁");
+  });
+
+  it("copyTypedText 段落自动换行：pos 超过 total 钳制到 total，pos 为负或空范文返回空串", () => {
+    const data = buildCopyTranscript("甲\n乙");
+    expect(copyTypedText({ pos: 99, wrong: {} }, data)).toBe("甲\n乙");
+    expect(copyTypedText({ pos: 2, wrong: {} }, data)).toBe("甲\n乙");
+    expect(copyTypedText({ pos: -1, wrong: {} }, data)).toBe("");
+    const empty = buildCopyTranscript("  \n  ");
+    expect(copyTypedText({ pos: 3, wrong: {} }, empty)).toBe("");
   });
 
   it("双栏阈值常量与页面字面量同值，@container 与查询分挂两个元素", () => {

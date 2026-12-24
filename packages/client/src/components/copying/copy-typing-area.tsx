@@ -74,7 +74,7 @@ export function CopyTypingArea({
   const policyRef = useRef<CopyInputPolicy>(INITIAL_COPY_INPUT_POLICY);
   const stateRef = useRef(state);
   const suppressionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const derived = copyTypedText(state, transcript.chars);
+  const derived = copyTypedText(state, transcript);
   const [display, setDisplay] = useState(derived);
   stateRef.current = state;
 
@@ -84,7 +84,7 @@ export function CopyTypingArea({
 
   function writeDerived(nextState: CopySessionState): void {
     stateRef.current = nextState;
-    const text = copyTypedText(nextState, transcript.chars);
+    const text = copyTypedText(nextState, transcript);
     setDisplay(text);
     const input = nativeInput();
     if (input === null) return;

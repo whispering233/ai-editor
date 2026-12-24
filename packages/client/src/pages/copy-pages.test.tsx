@@ -325,6 +325,32 @@ describe("抄写页（#/copy/:sampleId）", () => {
     expect(areas[0]).not.toContain("h-px");
   });
 
+  it("右栏打字区：显示文本按范文段落边界自动换行，含空行与当前字提前换行", () => {
+    const transcript = buildCopyTranscript("甲 乙\n丙 丁\n\n戊");
+    const base = createCopySessionState(
+      { pos: 0, total: 0, counted: "", completions: 0, finished: false },
+      transcript.chars,
+    );
+    function typingArea(pos: number): string {
+      const html = renderHtml(
+        <CopyTypingArea
+          transcript={transcript}
+          state={{ ...base, pos, wrong: {} }}
+          writingPrefs={PREFS}
+          onType={() => null}
+          onBackspace={() => null}
+        />,
+      );
+      return textareas(html)[0];
+    }
+    expect(typingArea(2)).toContain("甲乙\n");
+    expect(typingArea(2)).not.toContain("甲乙丙");
+    expect(typingArea(3)).toContain("甲乙\n丙");
+    expect(typingArea(4)).toContain("甲乙\n丙丁\n\n");
+    expect(typingArea(5)).toContain("甲乙\n丙丁\n\n戊");
+    expect(typingArea(5)).not.toContain("戊\n");
+  });
+
   it("完成态结果卡：八项指标 + primary「重新抄写」", () => {
     const html = renderHtml(
       <CopyResultCard

@@ -221,12 +221,29 @@ export function copyBlockRuns(
 
 export function copyTypedText(
   state: Pick<CopySessionState, "pos" | "wrong">,
-  chars: readonly string[],
+  transcript: CopyTranscriptData,
 ): string {
-  const end = Math.min(state.pos, chars.length);
+  const { chars, blocks } = transcript;
+  const total = chars.length;
+  const end = Math.min(Math.max(0, state.pos), total);
+  if (end <= 0) return "";
+  const blockOf: number[] = new Array(total).fill(0);
+  for (let blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
+    for (const cell of blocks[blockIndex].cells) {
+      if (cell.index !== null && cell.index < total) blockOf[cell.index] = blockIndex;
+    }
+  }
   let text = "";
+  let lastBlock = blockOf[0];
   for (let index = 0; index < end; index += 1) {
+    const blockIndex = blockOf[index];
+    if (index > 0 && blockIndex > lastBlock) text += "\n".repeat(blockIndex - lastBlock);
+    lastBlock = blockIndex;
     text += state.wrong[index] ?? chars[index] ?? "";
+  }
+  if (end < total) {
+    const nextBlock = blockOf[end];
+    if (nextBlock > lastBlock) text += "\n".repeat(nextBlock - lastBlock);
   }
   return text;
 }
