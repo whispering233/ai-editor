@@ -2,6 +2,9 @@ import { isRecord } from "@whispering233/ai-editor-shared";
 
 export const COPY_STORAGE_PREFIX = "ai-editor:copy:";
 
+export const COPY_TWO_COLUMN_MIN_WIDTH = 560;
+export const COPY_TWO_COLUMN_MIN_HEIGHT = 360;
+
 export type CopySampleStatus = "未开始" | "抄写中" | "已完成";
 
 export interface CopySampleRecord {
@@ -208,12 +211,24 @@ export function copyBlockRuns(
       continue;
     }
     const status = copyCharStatus(state, cell.index, chars.length);
-    const text = status === "wrong" ? (state.wrong[cell.index] ?? cell.char) : cell.char;
+    const text = cell.char;
     const last = runs[runs.length - 1];
     if (last !== undefined && last.status === status && status !== "current") last.text += text;
     else runs.push({ status, text });
   }
   return runs;
+}
+
+export function copyTypedText(
+  state: Pick<CopySessionState, "pos" | "wrong">,
+  chars: readonly string[],
+): string {
+  const end = Math.min(state.pos, chars.length);
+  let text = "";
+  for (let index = 0; index < end; index += 1) {
+    text += state.wrong[index] ?? chars[index] ?? "";
+  }
+  return text;
 }
 
 export function createCopySessionState(

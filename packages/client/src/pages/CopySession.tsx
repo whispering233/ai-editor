@@ -26,6 +26,7 @@ import { flushCopyStore, getCopyStore, saveCopyStore } from "../lib/copying-stor
 import { CopyProgressPanel, CopyMetricsRow } from "../components/copying/copy-progress";
 import { CopyResultCard } from "../components/copying/copy-result-card";
 import { CopyTranscript } from "../components/copying/copy-transcript";
+import { CopyTypingArea } from "../components/copying/copy-typing-area";
 import { useWritingPrefs } from "../hooks/use-writing-prefs";
 import { useProjectStore } from "../stores/project";
 import { useUiStore, type ConfirmOptions } from "../stores/ui";
@@ -129,29 +130,31 @@ export default function CopySession({ sampleId }: { sampleId: string }) {
     saveCopyStore(projectId, nextStore, { immediate: result.completionsAdded > 0 });
   }
 
-  function handleType(text: string): void {
+  function handleType(text: string): CopySessionState | null {
     const current = sessionRef.current;
-    if (current === null || transcript === null) return;
+    if (current === null || transcript === null) return null;
     const at = Date.now();
     const result = applyCopyInput(current, transcript.chars, text, at);
-    if (result.state === current) return;
+    if (result.state === current) return current;
     commitTyped(result, at);
+    return result.state;
   }
 
-  function handleBackspace(): void {
+  function handleBackspace(): CopySessionState | null {
     const current = sessionRef.current;
-    if (current === null) return;
+    if (current === null) return null;
     const next = applyCopyBackspace(current);
-    if (next === current) return;
+    if (next === current) return current;
     const at = Date.now();
     sessionRef.current = next;
     setSession(next);
     setNow(at);
-    if (projectId === null) return;
+    if (projectId === null) return next;
     const nextStore = withCopySampleRecord(storeRef.current, sampleId, copySessionRecord(next));
     storeRef.current = nextStore;
     setStore(nextStore);
     saveCopyStore(projectId, nextStore);
+    return next;
   }
 
   function applyReset(current: CopySessionState): void {
@@ -250,13 +253,22 @@ export default function CopySession({ sampleId }: { sampleId: string }) {
                 onReset={() => void requestReset()}
               />
             )}
-            <CopyTranscript
-              transcript={transcript}
-              state={session}
-              writingPrefs={writingPrefs}
-              onType={handleType}
-              onBackspace={handleBackspace}
-            />
+            <div className="@container flex min-h-0 flex-1 flex-col">
+              <div className="flex min-h-[360px] flex-1 flex-col gap-4 @min-[560px]:flex-row">
+                <CopyTranscript
+                  transcript={transcript}
+                  state={session}
+                  writingPrefs={writingPrefs}
+                />
+                <CopyTypingArea
+                  transcript={transcript}
+                  state={session}
+                  writingPrefs={writingPrefs}
+                  onType={handleType}
+                  onBackspace={handleBackspace}
+                />
+              </div>
+            </div>
           </>
         )}
       </div>

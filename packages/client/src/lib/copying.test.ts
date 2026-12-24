@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  COPY_TWO_COLUMN_MIN_HEIGHT,
+  COPY_TWO_COLUMN_MIN_WIDTH,
   applyCopyBackspace,
   applyCopyInput,
   applyCopyInputToStore,
@@ -15,6 +18,7 @@ import {
   copySessionRecord,
   copySpeedPerMinute,
   copyStoreSummary,
+  copyTypedText,
   countedBit,
   createCopySessionState,
   effectiveChars,
@@ -41,6 +45,7 @@ import {
   copyInputEvent,
   copyKeyDownEvent,
   isBlockedCopyInputType,
+  isImeCopyKeyEvent,
 } from "./copying-input";
 
 function record(overrides: Partial<CopySampleRecord> = {}): CopySampleRecord {
@@ -90,12 +95,51 @@ describe("有效字符与底稿结构", () => {
     ]);
     const mixed = copyBlockRuns(block, data.chars, { pos: 2, wrong: { 0: "错" } });
     expect(mixed).toEqual([
-      { status: "wrong", text: "错" },
+      { status: "wrong", text: "甲" },
       { status: "correct", text: "乙" },
       { status: "current", text: "丙" },
       { status: "plain", text: " " },
       { status: "pending", text: "丁" },
     ]);
+  });
+
+  it("错字段保留范文原字，用户实际错字只由 copyTypedText 派生", () => {
+    const data = buildCopyTranscript("甲 乙丙\n丁");
+    const state = { pos: 2, wrong: { 1: "错" } };
+    expect(copyBlockRuns(data.blocks[0], data.chars, state)).toEqual([
+      { status: "correct", text: "甲" },
+      { status: "plain", text: " " },
+      { status: "wrong", text: "乙" },
+      { status: "current", text: "丙" },
+    ]);
+    expect(copyTypedText(state, data.chars)).toBe("甲错");
+  });
+
+  it("copyTypedText：只拼接已输入有效字符，不含空白与换行；错位回显当轮错字", () => {
+    const data = buildCopyTranscript("甲 乙\n丙");
+    expect(copyTypedText({ pos: 2, wrong: {} }, data.chars)).toBe("甲乙");
+    expect(copyTypedText({ pos: 2, wrong: { 1: "错" } }, data.chars)).toBe("甲错");
+    expect(copyTypedText({ pos: 1, wrong: { 0: "错" } }, data.chars)).toBe("错");
+    expect(copyTypedText({ pos: 0, wrong: {} }, data.chars)).toBe("");
+  });
+
+  it("copyTypedText：刷新恢复的错位回退显示范文原字（本机记录不存错字）", () => {
+    const data = buildCopyTranscript("甲乙丙丁");
+    const restored = stateOf(data.chars, { pos: 3, counted: "101" });
+    expect(restored.wrong).toEqual({ 1: "乙" });
+    expect(copyTypedText(restored, data.chars)).toBe("甲乙丙");
+  });
+
+  it("双栏阈值常量与页面字面量同值，@container 与查询分挂两个元素", () => {
+    expect(COPY_TWO_COLUMN_MIN_WIDTH).toBe(560);
+    expect(COPY_TWO_COLUMN_MIN_HEIGHT).toBe(360);
+    const source = readFileSync(new URL("../pages/CopySession.tsx", import.meta.url), "utf8");
+    expect(source).toContain("@container");
+    expect(source).toContain(`@min-[${COPY_TWO_COLUMN_MIN_WIDTH}px]:flex-row`);
+    expect(source).toContain(`min-h-[${COPY_TWO_COLUMN_MIN_HEIGHT}px]`);
+    const containerTag = source.match(/<div[^>]*@container[^>]*>/)?.[0] ?? "";
+    expect(containerTag).not.toContain("@min-");
+    expect(containerTag).not.toContain("min-h-[");
   });
 
   it("逐字状态：已抄对 / 已抄错 / 当前字 / 未抄", () => {
@@ -546,12 +590,17 @@ describe("输入事件策略（IME / 粘贴拦截 / 退格）", () => {
     ).toEqual({ kind: "none" });
   });
 
-  it("退格只在无组合的 Backspace 且无修饰键时触发动作；delete 输入事件不重复触发", () => {
+  it("退格只在无组合的无修饰 Backspace 时触发动作；修饰键与其他编辑键一律拦截", () => {
     const key = { key: "Backspace", isComposing: false, ctrlKey: false, metaKey: false, altKey: false };
     expect(copyKeyDownEvent(INITIAL_COPY_INPUT_POLICY, key).action).toEqual({ kind: "backspace" });
-    expect(copyKeyDownEvent(INITIAL_COPY_INPUT_POLICY, { ...key, ctrlKey: true }).action).toEqual({
-      kind: "none",
-    });
+    for (const modified of [
+      { ...key, ctrlKey: true },
+      { ...key, metaKey: true },
+      { ...key, altKey: true },
+      { ...key, shiftKey: true },
+    ]) {
+      expect(copyKeyDownEvent(INITIAL_COPY_INPUT_POLICY, modified).action).toEqual({ kind: "block" });
+    }
     expect(copyKeyDownEvent(INITIAL_COPY_INPUT_POLICY, { ...key, isComposing: true }).action).toEqual({
       kind: "none",
     });
@@ -564,5 +613,109 @@ describe("输入事件策略（IME / 粘贴拦截 / 退格）", () => {
         isComposing: false,
       }).action,
     ).toEqual({ kind: "none" });
+  });
+
+  it("屏蔽方向键 / Home / End / 翻页 / Delete / 换行 / 空白与修饰快捷键；保留 Tab 与普通字符", () => {
+    const base = { isComposing: false, ctrlKey: false, metaKey: false, altKey: false };
+    for (const name of [
+      "ArrowLeft",
+      "ArrowRight",
+      "ArrowUp",
+      "ArrowDown",
+      "Home",
+      "End",
+      "PageUp",
+      "PageDown",
+      "Delete",
+      "Insert",
+      "Enter",
+      " ",
+      "　",
+    ]) {
+      expect(copyKeyDownEvent(INITIAL_COPY_INPUT_POLICY, { ...base, key: name }).action, name).toEqual({
+        kind: "block",
+      });
+    }
+    for (const combo of [
+      { key: "a", ctrlKey: true },
+      { key: "A", metaKey: true },
+      { key: "z", ctrlKey: true },
+      { key: "Z", ctrlKey: true, shiftKey: true },
+      { key: "y", ctrlKey: true },
+      { key: "x", metaKey: true },
+      { key: "v", ctrlKey: true },
+    ]) {
+      expect(copyKeyDownEvent(INITIAL_COPY_INPUT_POLICY, { ...base, ...combo }).action, combo.key).toEqual({
+        kind: "block",
+      });
+    }
+    expect(copyKeyDownEvent(INITIAL_COPY_INPUT_POLICY, { ...base, key: "Tab" }).action).toEqual({
+      kind: "none",
+    });
+    expect(copyKeyDownEvent(INITIAL_COPY_INPUT_POLICY, { ...base, key: "Tab", shiftKey: true }).action).toEqual({
+      kind: "none",
+    });
+    expect(copyKeyDownEvent(INITIAL_COPY_INPUT_POLICY, { ...base, key: "甲" }).action).toEqual({
+      kind: "none",
+    });
+  });
+
+  it("IME 按键（组合态 / isComposing / keyCode 229 / Process）不得阻断", () => {
+    const imeKey = { key: "Enter", isComposing: false, ctrlKey: false, metaKey: false, altKey: false };
+    const composing = copyCompositionStart();
+    expect(copyKeyDownEvent(composing, { ...imeKey, key: "ArrowLeft" }).action).toEqual({
+      kind: "none",
+    });
+    expect(copyKeyDownEvent(composing, { ...imeKey, key: "Backspace" }).action).toEqual({
+      kind: "none",
+    });
+    expect(copyKeyDownEvent(INITIAL_COPY_INPUT_POLICY, { ...imeKey, isComposing: true }).action).toEqual({
+      kind: "none",
+    });
+    expect(
+      copyKeyDownEvent(INITIAL_COPY_INPUT_POLICY, { ...imeKey, key: "Process" }).action,
+    ).toEqual({ kind: "none" });
+    expect(
+      copyKeyDownEvent(INITIAL_COPY_INPUT_POLICY, { ...imeKey, keyCode: 229 }).action,
+    ).toEqual({ kind: "none" });
+    expect(isImeCopyKeyEvent({ ...imeKey, key: "Process" })).toBe(true);
+    expect(isImeCopyKeyEvent({ ...imeKey, keyCode: 229 })).toBe(true);
+    expect(isImeCopyKeyEvent({ ...imeKey, isComposing: true })).toBe(true);
+    expect(isImeCopyKeyEvent({ ...imeKey, key: "a" })).toBe(false);
+  });
+
+  it("输入类型拦截扩展：撤销重做 / 剪切 / 前删 / 换行，空白输入不进入", () => {
+    for (const type of [
+      "historyUndo",
+      "historyRedo",
+      "deleteByCut",
+      "deleteByDrag",
+      "deleteContentForward",
+      "deleteWordBackward",
+      "insertLineBreak",
+      "insertParagraph",
+      "insertTab",
+    ]) {
+      expect(isBlockedCopyInputType(type), type).toBe(true);
+      expect(
+        copyInputEvent(INITIAL_COPY_INPUT_POLICY, {
+          inputType: type,
+          data: "x",
+          isComposing: false,
+        }).action,
+        type,
+      ).toEqual({ kind: "none" });
+    }
+    for (const text of [" ", "\n", "\u3000", " \t\n"]) {
+      expect(
+        copyInputEvent(INITIAL_COPY_INPUT_POLICY, {
+          inputType: "insertText",
+          data: text,
+          isComposing: false,
+        }).action,
+        JSON.stringify(text),
+      ).toEqual({ kind: "none" });
+      expect(copyCompositionEnd(text).action, JSON.stringify(text)).toEqual({ kind: "none" });
+    }
   });
 });

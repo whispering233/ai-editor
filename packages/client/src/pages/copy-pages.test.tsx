@@ -17,6 +17,7 @@ import { CopyListBody, CopySampleRow, CopyWorkGroup, default as CopyList } from 
 import CopySession, { copyResetConfirmOptions } from "./CopySession";
 import { CopyEntryLink } from "./PracticeDetail";
 import { CopyTranscript } from "../components/copying/copy-transcript";
+import { CopyTypingArea } from "../components/copying/copy-typing-area";
 import {
   CopyMetricsRow,
   CopyProgressBar,
@@ -220,19 +221,14 @@ describe("抄写页（#/copy/:sampleId）", () => {
     expect(html).toContain("tabular-nums");
   });
 
-  it("底稿区逐字状态：抄对实色、错字显示用户输入并标红、当前字同未抄淡色 + 主色下划线、未抄淡色", () => {
+  it("左栏范文：抄对实色、错字保留范文原字并标红、当前字同未抄淡色 + 主色下划线、未抄淡色", () => {
     const transcript = buildCopyTranscript("甲 乙丙\n丁");
     const html = renderHtml(
-      <CopyTranscript
-        transcript={transcript}
-        state={transcriptState()}
-        writingPrefs={PREFS}
-        onType={() => {}}
-        onBackspace={() => {}}
-      />,
+      <CopyTranscript transcript={transcript} state={transcriptState()} writingPrefs={PREFS} />,
     );
     expect(html).toMatch(/class="text-foreground"[^>]*>甲<\/span>/);
-    expect(html).toMatch(/class="text-error-text"[^>]*>错<\/span>/);
+    expect(html).toMatch(/class="text-error-text"[^>]*>乙<\/span>/);
+    expect(html).not.toContain(">错</span>");
     const currentClass = html.match(/class="([^"]*)"[^>]*>丙<\/span>/)?.[1] ?? "";
     expect(currentClass).toContain("text-muted-foreground/40");
     expect(currentClass).toContain("underline");
@@ -244,10 +240,17 @@ describe("抄写页（#/copy/:sampleId）", () => {
     expect(currentClass).not.toContain("opacity-40");
     expect(html).toContain("opacity-40");
     expect(html).toContain(">丁</span>");
-    expect(html).not.toContain(">乙</span>");
+    expect(html).toContain('role="region"');
+    expect(html).toContain('aria-label="抄写范文"');
+    expect(html).toContain("caption-text");
+    expect(html).toContain(">范文</div>");
+    expect(html).toContain("select-none");
+    expect(html).toContain("overflow-y-auto");
+    expect(textareas(html)).toHaveLength(0);
+    expect(html).not.toContain("onInput");
   });
 
-  it("底稿保留空白与换行原排版（按块渲染，空行占行）", () => {
+  it("左栏范文保留空白与换行原排版（按块渲染，空行占行）", () => {
     const transcript = buildCopyTranscript("甲 乙\n\n丙");
     expect(transcript.blocks).toHaveLength(3);
     const html = renderHtml(
@@ -258,8 +261,6 @@ describe("抄写页（#/copy/:sampleId）", () => {
           transcript.chars,
         )}
         writingPrefs={PREFS}
-        onType={() => {}}
-        onBackspace={() => {}}
       />,
     );
     expect(html).toContain("\u00a0");
@@ -267,7 +268,7 @@ describe("抄写页（#/copy/:sampleId）", () => {
     expect(runs.map((run) => run.status)).toEqual(["current", "plain", "pending"]);
   });
 
-  it("底稿区用写作偏好变量与纸色底（不叠 card 底色），含隐藏非受控输入框", () => {
+  it("左栏范文纸面：写作偏好变量与纸色底（不叠 card 底色）、无输入控件", () => {
     const transcript = buildCopyTranscript("甲乙");
     const html = renderHtml(
       <CopyTranscript
@@ -277,8 +278,6 @@ describe("抄写页（#/copy/:sampleId）", () => {
           transcript.chars,
         )}
         writingPrefs={PREFS}
-        onType={() => {}}
-        onBackspace={() => {}}
       />,
     );
     expect(html).toContain("--writing-font-size:20px");
@@ -286,11 +285,44 @@ describe("抄写页（#/copy/:sampleId）", () => {
     expect(html).toContain("--writing-font:");
     expect(html).toContain("--paper-bg:var(--paper-cream)");
     expect(html).toContain("background-color:var(--paper-bg, var(--background))");
+    expect(html).toContain("rounded-lg border border-border");
+    expect(html).not.toContain("ant-card");
+    expect(textareas(html)).toHaveLength(0);
+  });
+
+  it("右栏打字区：同一纸面面板 + 可见 Input.TextArea，显示文本由状态派生", () => {
+    const transcript = buildCopyTranscript("甲 乙丙\n丁");
+    const html = renderHtml(
+      <CopyTypingArea
+        transcript={transcript}
+        state={transcriptState()}
+        writingPrefs={PREFS}
+        onType={() => null}
+        onBackspace={() => null}
+      />,
+    );
+    expect(html).toContain("--writing-font-size:20px");
+    expect(html).toContain("--writing-line-height:1.8");
+    expect(html).toContain("--writing-font:");
+    expect(html).toContain("--paper-bg:var(--paper-cream)");
+    expect(html).toContain("background-color:var(--paper-bg, var(--background))");
+    expect(html).toContain("rounded-lg border border-border");
+    expect(html).toContain("caption-text");
+    expect(html).toContain(">打字区</div>");
     expect(html).not.toContain("ant-card");
     const areas = textareas(html);
     expect(areas).toHaveLength(1);
     expect(areas[0]).toContain('aria-label="抄写输入"');
+    expect(areas[0]).toContain("ant-input");
+    expect(areas[0]).toContain("background-color:transparent");
+    expect(areas[0]).toContain("resize:none");
+    expect(areas[0]).toContain("height:100%");
+    expect(areas[0]).toContain("甲错");
+    expect(areas[0]).not.toContain("乙");
     expect(areas[0]).not.toContain("value=");
+    expect(areas[0]).not.toContain("autoSize");
+    expect(areas[0]).not.toContain("opacity-0");
+    expect(areas[0]).not.toContain("h-px");
   });
 
   it("完成态结果卡：八项指标 + primary「重新抄写」", () => {
